@@ -1,7 +1,7 @@
-"""Nadie ve los números ni las casillas de los demás: solo el servidor.
-
-Cada jugador recibe su propio tablero y sus jugadas legales. De los demás, solo lo
-público: nombre, estado, si ya jugó la ronda, sus puntos y qué zonas llenó.
+"""Cada jugador recibe su propio tablero y sus jugadas legales. De los demás, solo lo
+público: nombre, estado, si ya jugó la ronda, sus puntos, qué zonas llenó y su tablero ya
+jugado (las casillas y sus números, sin la de la ronda en curso: ver
+test_tableros_ajenos.py). Nadie más ve el reparto mientras se reparte.
 """
 
 import json
@@ -11,9 +11,11 @@ from salas.dominio import TERMINADA
 from .ayudantes import empezar_partida, empezar_preparacion
 
 # Lo único que puede decir la vista de cada uno de los otros jugadores.
-# `ocupadas` son nombres de casilla, nunca números (ver test_tableros_ajenos.py).
+# `ocupadas` y `numeros`: el tablero ya jugado, sin la ronda en curso (ver
+# test_tableros_ajenos.py).
 CLAVES_PUBLICAS_DE_UN_JUGADOR = {
-    'usuario', 'estado', 'anfitrion', 'listo', 'puntos', 'primeros', 'zonas', 'ocupadas', 'ultima',
+    'usuario', 'estado', 'anfitrion', 'listo', 'puntos', 'primeros', 'zonas', 'ocupadas',
+    'numeros', 'ultima',
 }
 # `puntos_por_puesto` es la tabla de puntos del mapa: pública, igual para todos.
 CLAVES_DE_UNA_ZONA = {
@@ -92,6 +94,7 @@ def test_en_la_preparacion_nadie_ve_el_reparto_de_los_demas(salas, dados):
 
     assert vista['yo']['tablero'] == {}
     assert _tableros_en(vista) == 1
+    assert all(j['numeros'] == {} for j in vista['jugadores'])
     assert [j['listo'] for j in vista['jugadores']] == [True, False]  # solo se sabe que ya repartió
 
 

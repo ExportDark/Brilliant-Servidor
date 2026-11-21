@@ -550,23 +550,26 @@ class Salas:
 
     @staticmethod
     def _tablero_publico(sala: Sala, jugador: Jugador) -> dict:
-        """Lo que todos ven del tablero de [jugador]: qué casillas tiene ocupadas, nunca
-        con qué número, y cuál ocupó en la última ronda que terminó (`ultima`).
+        """Lo que todos ven del tablero de [jugador]: qué casillas tiene ocupadas
+        (`ocupadas`), con qué número (`numeros`, desde el 2026-11-21), y cuál ocupó en la
+        última ronda que terminó (`ultima`).
 
-        La casilla de la ronda en curso no se ve hasta que la ronda termina: todos juegan
-        a la vez con los mismos dados, y nadie debe elegir viendo lo que hicieron los
-        demás. En la preparación no se ve nada (el reparto es secreto); al terminar la
-        partida, todo."""
+        La casilla de la ronda en curso no se ve (ni su número) hasta que la ronda termina:
+        todos juegan a la vez con los mismos dados, y nadie debe elegir viendo lo que
+        hicieron los demás. En la preparación no se ve nada (el reparto es secreto); al
+        terminar la partida, todo."""
         if jugador.tablero is None or sala.estado in (ESPERANDO, PREPARANDO):
-            return {'ocupadas': [], 'ultima': None}
+            return {'ocupadas': [], 'numeros': {}, 'ultima': None}
         if sala.estado == JUGANDO:
             oculta = jugador.jugadas.get(sala.ronda)
             ultima = jugador.jugadas.get(sala.ronda - 1)
         else:
             oculta = None
             ultima = jugador.jugadas.get(sala.ronda)
+        visibles = sorted(c for c in jugador.tablero.valores if c != oculta)
         return {
-            'ocupadas': sorted(c for c in jugador.tablero.valores if c != oculta),
+            'ocupadas': visibles,
+            'numeros': {c: jugador.tablero.valores[c] for c in visibles},
             'ultima': ultima,
         }
 

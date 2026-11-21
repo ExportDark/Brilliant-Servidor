@@ -153,12 +153,13 @@ Si nadie llega, la partida termina como antes, cuando todos llenaron su tablero 
 puede jugar, y gana quien más puntos suma, con el mismo desempate. La vista de la sala
 trae la `meta`: en el lobby, la que tocaría con los que ya entraron.
 
-**Privacidad:** nadie ve los números de los demás. Cada jugador recibe su propio tablero y
-sus jugadas legales; de los demás, nombre, estado, si ya jugó, puntos, qué zonas llenó y
-**qué casillas tiene ocupadas** (`ocupadas`, solo los nombres de casilla) con la que ocupó
-en la última ronda (`ultima`), para el tablero chico de la app. La casilla de la ronda en
-curso no se ve hasta que la ronda termina (todos juegan a la vez con los mismos dados); en
-la preparación no se ve nada; al terminar la partida, todo. El panel de zonas (público) dice qué puestos se tomaron y cuántos puntos
+**Privacidad:** cada jugador recibe su propio tablero y sus jugadas legales; de los demás,
+nombre, estado, si ya jugó, puntos, qué zonas llenó y **su tablero ya jugado**: qué casillas
+tiene ocupadas (`ocupadas`), con qué número (`numeros`, desde el 2026-11-21; antes no se
+mandaban) y la que ocupó en la última ronda (`ultima`), para el tablero de cada uno en la
+app. La casilla de la ronda en curso no se ve, ni su número, hasta que la ronda termina
+(todos juegan a la vez con los mismos dados); en la preparación no se ve nada (el reparto es
+secreto); al terminar la partida, todo. El panel de zonas (público) dice qué puestos se tomaron y cuántos puntos
 da el siguiente, o "agotada".
 
 ### Las reglas del juego, en Python

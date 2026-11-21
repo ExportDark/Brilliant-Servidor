@@ -59,7 +59,8 @@ def _revisar_invariantes(salas, sala, usuarios, meta, puntos_al_irse, vistas_por
 
     for usuario in usuarios:
         vista = salas.estado(sala.codigo, usuario)
-        # Privacidad: un solo tablero con números (el mío); de los demás, solo lo público.
+        # Privacidad: un solo tablero entero (el mío); de los demás, solo lo público: lo ya
+        # jugado, con sus números de verdad, sin la casilla de la ronda en curso.
         assert json.dumps(vista).count('"tablero"') == 1
         for otro in vista['jugadores']:
             assert set(otro) == CLAVES_PUBLICAS_DE_UN_JUGADOR
@@ -70,6 +71,9 @@ def _revisar_invariantes(salas, sala, usuarios, meta, puntos_al_irse, vistas_por
             if vista['estado'] == JUGANDO:
                 assert jugador.jugadas.get(sala.ronda) not in otro['ocupadas']
             assert otro['ultima'] is None or otro['ultima'] in otro['ocupadas']
+            assert sorted(otro['numeros']) == otro['ocupadas']
+            for casilla, numero in otro['numeros'].items():
+                assert jugador.tablero.valores[casilla] == numero
         # La caché del 304: con la misma versión, la misma vista (salvo los segundos, que
         # la app descuenta sola).
         sin_reloj = {k: v for k, v in vista.items() if k != 'segundos_restantes'}

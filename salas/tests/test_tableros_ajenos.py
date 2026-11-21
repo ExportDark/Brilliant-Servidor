@@ -1,6 +1,6 @@
-"""El tablero chico de los demás: cada uno ve qué casillas ocuparon los otros, nunca con
-qué número, y cuál ocuparon en la última ronda. La casilla de la ronda en curso no se ve
-hasta que la ronda termina."""
+"""El tablero de los demás: cada uno ve qué casillas ocuparon los otros, con qué número
+(desde el 2026-11-21; antes, nunca), y cuál ocuparon en la última ronda. La casilla de la
+ronda en curso no se ve, ni su número, hasta que la ronda termina; en la preparación, nada."""
 
 import json
 
@@ -23,15 +23,17 @@ def test_en_la_preparacion_no_se_ve_ninguna_casilla_de_nadie(salas):
     beto = _de(salas, codigo, 'ana', 'beto')
 
     assert beto['ocupadas'] == []
+    assert beto['numeros'] == {}
     assert beto['ultima'] is None
 
 
-def test_al_empezar_se_ven_las_iniciales_ocupadas_sin_sus_numeros(salas, dados):
+def test_al_empezar_se_ven_las_iniciales_con_sus_numeros(salas, dados):
     codigo = empezar_partida(salas, dados, ['ana', 'beto'])
 
     beto = _de(salas, codigo, 'ana', 'beto')
 
     assert beto['ocupadas'] == INICIALES
+    assert beto['numeros'] == REPARTO
     assert beto['ultima'] is None
 
 
@@ -42,25 +44,34 @@ def test_la_casilla_de_otro_no_se_ve_hasta_que_termina_la_ronda(salas, dados):
     # beto la ve en su tablero; ana todavía no.
     assert salas.estado(codigo, 'beto')['yo']['tablero']['D1'] == 3
     assert 'D1' not in _de(salas, codigo, 'ana', 'beto')['ocupadas']
+    assert 'D1' not in _de(salas, codigo, 'ana', 'beto')['numeros']
 
     salas.jugar(codigo, 'ana', 1, 1, 'D1')  # termina la ronda
 
     beto = _de(salas, codigo, 'ana', 'beto')
     assert 'D1' in beto['ocupadas']
+    assert beto['numeros']['D1'] == 3
     assert beto['ultima'] == 'D1'
 
 
-def test_el_numero_de_otro_nunca_viaja(salas, dados):
+def test_el_numero_de_otro_viaja_solo_cuando_su_casilla_ya_se_ve(salas, dados):
     codigo = empezar_partida(salas, dados, ['ana', 'beto'])
     salas.jugar(codigo, 'beto', 1, 1, 'D1')
+
+    # La ronda sigue: el 3 de beto en D1 no viaja todavía.
+    beto = _de(salas, codigo, 'ana', 'beto')
+    assert 'D1' not in beto['numeros']
+    assert sorted(beto['numeros']) == beto['ocupadas']
+
     salas.jugar(codigo, 'ana', 1, 1, 'D1')
 
     vista = salas.estado(codigo, 'ana')
     beto = next(j for j in vista['jugadores'] if j['usuario'] == 'beto')
-
-    # Solo nombres de casilla: ningún número, ni pares casilla-número.
-    assert all(isinstance(c, str) and len(c) == 2 for c in beto['ocupadas'])
-    assert isinstance(beto['ultima'], str)
+    # Los números de las casillas que ya se ven, y nada más: su tablero entero (con sus
+    # jugadas legales) sigue siendo solo suyo.
+    assert sorted(beto['numeros']) == beto['ocupadas']
+    assert beto['numeros']['D1'] == 3
+    assert all(isinstance(v, int) and 1 <= v <= 6 for v in beto['numeros'].values())
     assert 'tablero' not in json.dumps(vista['jugadores'])
 
 
@@ -105,6 +116,7 @@ def test_el_tablero_de_quien_se_fue_queda_como_estaba(salas, dados):
     carla = _de(salas, codigo, 'ana', 'carla')
     assert carla['estado'] == 'se_rindio'
     assert carla['ocupadas'] == INICIALES
+    assert carla['numeros'] == REPARTO
 
 
 def test_al_terminar_se_ve_tambien_la_jugada_de_la_ultima_ronda(salas, dados):
@@ -121,6 +133,7 @@ def test_al_terminar_se_ve_tambien_la_jugada_de_la_ultima_ronda(salas, dados):
     ana = _de(salas, codigo, 'beto', 'ana')
     assert ana['ultima'] == 'D1'
     assert 'D1' in ana['ocupadas']
+    assert ana['numeros'] == sala.jugadores['ana'].tablero.valores
 
 
 def test_la_vista_cambia_de_version_al_terminar_la_ronda(salas, dados):
