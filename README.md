@@ -170,6 +170,23 @@ la app (`tool/exportar_para_el_servidor.dart`) y se copian a mano a `juego/datos
 `juego/tests/test_paridad.py` exige que Python dé lo mismo en cada caso. Si cambias una regla
 en la app, hay que volver a exportar y copiar esos dos archivos.
 
+### Las salas, también en la app (2026-11-20)
+
+Sin conexión, la app juega las salas dentro del celular (contra bots, o con un celular de
+anfitrión en la WiFi), con un port de `salas/dominio.py` (`MotorDeSalas`) que arma la misma
+vista que este servidor. Para que no se separen, la app exporta también:
+
+- `juego/datos/puntos.json`: la tabla de puntos y la meta, que deben ser las de
+  `juego/puntuacion.py`;
+- `juego/datos/casos_de_salas.json`: partidas guionadas (una entera por mapa, rendirse, el
+  anfitrión que se va, una desconexión, el reparto y la ronda vencidos, y el lobby con los
+  pedidos que se rechazan), cada paso con quién hizo qué, a qué hora y lo que vio después.
+
+`salas/tests/test_paridad_con_la_app.py` repite cada paso con `Salas` (los mismos dados, el
+mismo azar para el reparto vencido y los mismos códigos de sala) y exige ver lo mismo: la
+sala, o el error con su código, su motivo y su mensaje. Si cambias algo de las salas aquí o en
+la app, hay que hacerlo en los dos y volver a exportar y copiar.
+
 ## Qué la hace segura
 
 - **Contraseñas con Argon2id**, nunca en texto. Tienen que tener al menos 8 caracteres, no
@@ -214,17 +231,18 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1093 tests (más 1 que se salta a propósito):
+1113 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (88): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
   el anuncio en la red.
 - `juego\tests\` (708): las reglas de color, el tablero y los mapas, la validación de
   jugadas, los puntos, y la paridad con las reglas de la app (320 tableros).
-- `salas\tests\` (297): el lobby, la preparación, las rondas, las desconexiones, los puntos
+- `salas\tests\` (306): el lobby, la preparación, las rondas, las desconexiones, los puntos
   y los puestos, la meta, la privacidad y lo que se ve del tablero de los demás, la API HTTP, y partidas enteras simuladas de 2 a 6 jugadores
   en los 4 mapas, con jugadores que se rinden a la mitad (antes o justo después de anotar).
   En cada ronda de esas partidas se revisa, desde la vista de cada jugador: que de los demás
   solo llegue lo público (sus casillas sin números, nunca la de la ronda en curso), que la
   meta no cambie, que la partida termine en cuanto alguien llega, que quien se fue no sume
   más puntos, y que con la misma `version` la vista sea la misma (si no, el 304 mentiría).
+  Y la paridad con el motor de salas de la app (`test_paridad_con_la_app.py`).
