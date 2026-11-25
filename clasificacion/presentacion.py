@@ -120,6 +120,7 @@ def participacion_json(participacion: Participacion) -> dict:
         'nivel': partida.nivel,
         'jugadores': partida.jugadores,
         'motivo': partida.motivo,
+        'anulada': partida.anulada,
         'puesto': participacion.puesto,
         'puntos': participacion.puntos,
         'estado': participacion.estado,

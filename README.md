@@ -230,10 +230,18 @@ Maestro; Retador son los 3 de Maestro con más LP, con 100 o más, y se calcula 
   el MMR: por encima de la división se gana más y se pierde menos, por debajo al revés
   (entre la mitad y una vez y media). Quien gana siempre gana al menos 3 y el último pierde
   al menos 3.
+- **Partidas anuladas** (como el *remake* del LoL): si la partida termina por abandono
+  (`ultimo_jugador` o `todos_se_fueron`) **antes de la ronda 3**, quien se fue pierde LP
+  igual (como último) y a los que se quedaron no se les toca nada: queda su participación con
+  cambio 0 y `anulada` en la partida. Así nadie le regala LP a otro rindiéndose al empezar.
 - **Subir:** con 100 LP, a la división siguiente con los LP que sobran (de Diamante I a
   Maestro). **Bajar:** con menos de 0, a la anterior con 75 LP; después de subir hay 3
   partidas de colchón en que se queda en 0. En Bronce V no se baja más. No hay pérdida de
   LP por inactividad; en su lugar, **Retador pide haber jugado en los últimos 14 días**.
+
+**Limpiar las cuentas de prueba:** `manage.py limpiar_pruebas` borra el rating, las partidas
+y las temporadas de las cuentas `prueba_*` (las que usan las pruebas contra el servidor de
+verdad), sin tocar las cuentas ni a nadie más.
 
 **Las temporadas** (`temporadas.py`, 2026-11-25). Las cierra a mano quien administra el
 servidor, con el servidor encendido o apagado:
@@ -333,14 +341,14 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1215 tests (más 1 que se salta a propósito):
+1229 tests (más 1 que se salta a propósito):
 
-- `cuentas\tests\` (88): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
+- `cuentas\tests\` (97): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
   el anuncio en la red.
 - `juego\tests\` (708): las reglas de color, el tablero y los mapas, la validación de
   jugadas, los puntos, y la paridad con las reglas de la app (320 tableros).
-- `clasificacion\tests\` (64): una partida jugada por la API queda guardada una sola vez con
+- `clasificacion\tests\` (78): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
   si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
   jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón, Maestro y Retador);
@@ -348,8 +356,10 @@ opcional: la app de Android no lo necesita.
   borradas, y una simulación de 250 partidas con jugadores de habilidad fija que deja la
   tabla en el orden real); la API (la tabla, mi rango, el perfil, la partida por código); y
   las temporadas (la foto de cada cuenta, el reinicio suave, el historial que se conserva, el
-  perfil con las pasadas, Retador que no juega hace dos semanas y el comando).
-- `salas\tests\` (344): el lobby, la preparación, las rondas, las desconexiones, los puntos
+  perfil con las pasadas, Retador que no juega hace dos semanas y el comando); y las partidas
+  anuladas (cuándo se anula, que quien se va pierde y quien se queda no cambia, y
+  `limpiar_pruebas`).
+- `salas\tests\` (347): el lobby, la preparación, las rondas, las desconexiones, los puntos
   y los puestos, la meta, la privacidad y lo que se ve del tablero de los demás, la API HTTP, y partidas enteras simuladas de 2 a 6 jugadores
   en los 4 mapas, con jugadores que se rinden a la mitad (antes o justo después de anotar).
   En cada ronda de esas partidas se revisa, desde la vista de cada jugador: que de los demás

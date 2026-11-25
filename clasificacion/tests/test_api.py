@@ -135,11 +135,12 @@ def test_la_partida_por_codigo_trae_el_cambio_de_lp_de_quien_ya_esta_clasificado
     clasificada('ana', 7, 40)
     clasificada('beto', 7, 40)
     clientes, codigo = jugar_hasta_la_ronda_1(['ana', 'beto'])
+    salas._salas[codigo].ronda = 3  # pasó la ronda 3: la partida cuenta
     clientes['beto'].post(f'/salas/{codigo}/rendirse/', format='json')
 
     datos = clientes['ana'].get(f'/clasificacion/partidas/{codigo}/').data
 
-    assert datos['cambio'] > 0
+    assert datos['cambio'] > 0 and datos['anulada'] is False
     assert datos['rango_antes']['nombre'] == 'Plata III' and datos['rango_antes']['lp'] == 40
     assert datos['rango_despues']['lp'] == 40 + datos['cambio']
     # Sube la tabla y se ve en el perfil.

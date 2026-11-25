@@ -25,6 +25,8 @@ class PartidaClasificatoria(models.Model):
     # Todas las partidas pertenecen a una temporada (la actual cuando se guardaron).
     temporada = models.ForeignKey(Temporada, null=True, on_delete=models.PROTECT, related_name='partidas')
     codigo = models.CharField(max_length=12)
+    # Terminó por abandono antes de la ronda 3: a los que se quedaron no se les toca nada.
+    anulada = models.BooleanField(default=False)
     nivel = models.PositiveSmallIntegerField()
     jugadores = models.PositiveSmallIntegerField()
     motivo = models.CharField(max_length=32)

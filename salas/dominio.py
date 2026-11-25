@@ -70,6 +70,9 @@ TODOS_SE_FUERON = 'todos_se_fueron'
 # Alguien llegó a la meta de puntos (ver puntuacion.META_POR_JUGADORES).
 META_ALCANZADA = 'meta_alcanzada'
 
+# Una partida que termina por abandono antes de esta ronda se anula (ver `ResumenDePartida`).
+RONDA_PARA_QUE_CUENTE = 3
+
 
 @dataclass
 class Jugador:
@@ -113,6 +116,15 @@ class ResumenDePartida:
     nivel: int
     motivo: str
     participantes: tuple[Participante, ...]
+    # La ronda en que terminó (0 si fue durante el reparto).
+    ronda: int = 0
+
+    @property
+    def anulada(self) -> bool:
+        """Una partida que terminó por abandono antes de la ronda [RONDA_PARA_QUE_CUENTE]: quien
+        se fue pierde LP igual, pero a los que se quedaron no se les toca nada. Así nadie
+        puede regalarle LP a otro rindiéndose apenas empieza (como las "remake" del LoL)."""
+        return self.motivo in (ULTIMO_JUGADOR, TODOS_SE_FUERON) and self.ronda < RONDA_PARA_QUE_CUENTE
 
 
 @dataclass
@@ -498,7 +510,7 @@ class Salas:
             participantes.append(
                 Participante(jugador.usuario, puesto, jugador.puntos, jugador.primeros, jugador.estado)
             )
-        return ResumenDePartida(sala.codigo, sala.nivel, sala.motivo, tuple(participantes))
+        return ResumenDePartida(sala.codigo, sala.nivel, sala.motivo, tuple(participantes), sala.ronda)
 
     def retirar_resumenes(self) -> list[ResumenDePartida]:
         """Las partidas que terminaron desde la última vez que se llamó, en el orden en

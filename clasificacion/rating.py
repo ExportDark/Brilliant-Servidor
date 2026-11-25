@@ -17,7 +17,8 @@ _MODELO = PlackettLuce()
 
 def aplicar(partida: PartidaClasificatoria) -> None:
     """Pone al día el rating y el rango de los que jugaron [partida], y anota en cada
-    participación cómo estaba y cómo quedó. Quien ya no tiene cuenta no cuenta; con menos de
+    participación cómo estaba y cómo quedó. En una partida anulada (terminó por abandono
+    antes de la ronda 3) solo cambian los que se fueron: pierden como últimos. Quien ya no tiene cuenta no cuenta; con menos de
     2 cuentas no hay contra quién y no se hace nada."""
     participaciones = [p for p in partida.participaciones.select_related('usuario') if p.usuario is not None]
     if len(participaciones) < 2:
@@ -34,9 +35,23 @@ def aplicar(partida: PartidaClasificatoria) -> None:
             ranks=puestos,
         )
         for participacion, promedio, [nuevo] in zip(participaciones, promedios, nuevos):
+            if partida.anulada and participacion.estado == 'activo':
+                _sin_cambio(cuentas[participacion.id], participacion)
+                continue
             _actualizar(
                 cuentas[participacion.id], participacion, len(participaciones), promedio, nuevo.mu, nuevo.sigma,
             )
+
+
+def _sin_cambio(cuenta: Clasificacion, participacion: Participacion) -> None:
+    """Quien se quedó en una partida anulada: no gana ni pierde nada. Solo queda anotado que
+    su rango no cambió."""
+    if cuenta.jugadas_de_clasificacion >= ligas.PARTIDAS_DE_CLASIFICACION:
+        rango = ligas.Rango(cuenta.indice_de_liga, cuenta.lp)
+        participacion.rango_antes = participacion.rango_despues = rango.codigo
+        participacion.lp_antes = participacion.lp_despues = rango.lp
+        participacion.cambio = 0
+        participacion.save()
 
 
 def _actualizar(cuenta: Clasificacion, participacion: Participacion, jugadores: int, promedio: float, mu: float, sigma: float) -> None:

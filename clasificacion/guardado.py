@@ -31,6 +31,7 @@ def guardar(resumen: ResumenDePartida) -> PartidaClasificatoria:
             nivel=resumen.nivel,
             jugadores=len(resumen.participantes),
             motivo=resumen.motivo,
+            anulada=resumen.anulada,
             terminada=timezone.now(),
         )
         Participacion.objects.bulk_create(
