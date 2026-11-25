@@ -8,7 +8,22 @@ from django.conf import settings
 from django.db import models
 
 
+class Temporada(models.Model):
+    """Un periodo de la clasificación. La cierra a mano quien administra el servidor
+    (`manage.py nueva_temporada`): se guarda cómo quedó cada cuenta y los rangos se reinician
+    a medias. La actual es la que no tiene `termino`."""
+
+    numero = models.PositiveIntegerField(unique=True)
+    empezo = models.DateTimeField()
+    termino = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-numero']
+
+
 class PartidaClasificatoria(models.Model):
+    # Todas las partidas pertenecen a una temporada (la actual cuando se guardaron).
+    temporada = models.ForeignKey(Temporada, null=True, on_delete=models.PROTECT, related_name='partidas')
     codigo = models.CharField(max_length=12)
     nivel = models.PositiveSmallIntegerField()
     jugadores = models.PositiveSmallIntegerField()
@@ -65,3 +80,21 @@ class Clasificacion(models.Model):
     colchon = models.PositiveSmallIntegerField(default=0)
     mejor_indice = models.PositiveSmallIntegerField(default=0)
     actualizada = models.DateTimeField(auto_now=True)
+
+
+class TemporadaJugada(models.Model):
+    """Cómo quedó una cuenta al cerrar una temporada. Se borra con la cuenta."""
+
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='temporadas_jugadas')
+    temporada = models.ForeignKey(Temporada, on_delete=models.CASCADE, related_name='jugadas')
+    clasificado = models.BooleanField()
+    indice_de_liga = models.PositiveSmallIntegerField()
+    lp = models.IntegerField()
+    retador = models.BooleanField(default=False)
+    partidas = models.PositiveIntegerField()
+    victorias = models.PositiveIntegerField()
+    mejor_indice = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ['-temporada__numero']
+        constraints = [models.UniqueConstraint(fields=['usuario', 'temporada'], name='una_foto_por_temporada')]

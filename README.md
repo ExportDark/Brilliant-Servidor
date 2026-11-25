@@ -204,17 +204,31 @@ Maestro; Retador son los 3 de Maestro con más LP, con 100 o más, y se calcula 
   al menos 3.
 - **Subir:** con 100 LP, a la división siguiente con los LP que sobran (de Diamante I a
   Maestro). **Bajar:** con menos de 0, a la anterior con 75 LP; después de subir hay 3
-  partidas de colchón en que se queda en 0. En Bronce V no se baja más. Sin temporadas ni
-  pérdida por inactividad, por ahora.
+  partidas de colchón en que se queda en 0. En Bronce V no se baja más. No hay pérdida de
+  LP por inactividad; en su lugar, **Retador pide haber jugado en los últimos 14 días**.
+
+**Las temporadas** (`temporadas.py`, 2026-11-25). Las cierra a mano quien administra el
+servidor, con el servidor encendido o apagado:
+
+```bat
+.venv\Scripts\python.exe manage.py nueva_temporada
+```
+
+Guarda cómo quedó cada cuenta (`TemporadaJugada`: liga, LP, si era Retador, partidas,
+victorias y mejor liga; sale en el perfil como "Temporadas pasadas") y hace un **reinicio
+suave**, como el LoL: la habilidad `mu` se queda en la mitad del camino a 25 y la duda
+`sigma` vuelve a ser al menos 5, y cada cuenta vuelve a jugar sus 5 partidas de
+clasificación (0 LP, sin colchón, partidas y victorias de la temporada en 0). Cada partida
+guarda la temporada en que se jugó; la migración crea la Temporada 1 con todo lo anterior.
 
 **La API** (`/clasificacion/`; todo pide sesión). Los errores salen como en las salas
 (`{"codigo", "detail"}`).
 
 | Ruta | Qué devuelve |
 |---|---|
-| `GET clasificacion/` | `jugadores`: los clasificados, del rango más alto al más bajo (`puesto`, `usuario`, `rango`, `partidas`, `victorias`, `porcentaje_de_victorias`; hasta 200), y `en_clasificacion`: cuántos siguen en sus 5 partidas |
-| `GET clasificacion/yo/` | Mi rango y mis estadísticas |
-| `GET clasificacion/jugadores/<usuario>/` | El perfil de un jugador: `rango`, `mejor_liga`, estadísticas y `partidas_recientes` (las últimas 20, con el puesto, los puntos, el cambio de LP y el rango antes y después). 404 `jugador_no_encontrado` |
+| `GET clasificacion/` | `temporada`, `jugadores`: los clasificados, del rango más alto al más bajo (`puesto`, `usuario`, `rango`, `partidas`, `victorias`, `porcentaje_de_victorias`; hasta 200), `en_clasificacion`: cuántos siguen en sus 5 partidas, y `clasificandose`: quiénes son y cuántas llevan |
+| `GET clasificacion/yo/` | La `temporada`, mi rango y mis estadísticas |
+| `GET clasificacion/jugadores/<usuario>/` | El perfil de un jugador: `rango`, `mejor_liga`, estadísticas y `partidas_recientes` (las últimas 20, con el puesto, los puntos, el cambio de LP y el rango antes y después) y `temporadas_pasadas`. 404 `jugador_no_encontrado` |
 | `GET clasificacion/partidas/<código>/` | Cómo me fue en esa partida: el puesto, el `cambio` de LP y el `rango_antes` y `rango_despues`. 404 `partida_no_encontrada` si todavía no se guardó |
 
 El `rango` es `{clasificado, jugadas_de_clasificacion, de_clasificacion, liga, division,
@@ -291,20 +305,22 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1173 tests (más 1 que se salta a propósito):
+1184 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (88): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
   el anuncio en la red.
 - `juego\tests\` (708): las reglas de color, el tablero y los mapas, la validación de
   jugadas, los puntos, y la paridad con las reglas de la app (320 tableros).
-- `clasificacion\tests\` (53): una partida jugada por la API queda guardada una sola vez con
+- `clasificacion\tests\` (64): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
   si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
   jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón, Maestro y Retador);
   el rating (clasificación, ganar y perder LP, quien se fue cuenta como último, cuentas
   borradas, y una simulación de 250 partidas con jugadores de habilidad fija que deja la
-  tabla en el orden real); y la API (la tabla, mi rango, el perfil, la partida por código).
+  tabla en el orden real); la API (la tabla, mi rango, el perfil, la partida por código); y
+  las temporadas (la foto de cada cuenta, el reinicio suave, el historial que se conserva, el
+  perfil con las pasadas, Retador que no juega hace dos semanas y el comando).
 - `salas\tests\` (313): el lobby, la preparación, las rondas, las desconexiones, los puntos
   y los puestos, la meta, la privacidad y lo que se ve del tablero de los demás, la API HTTP, y partidas enteras simuladas de 2 a 6 jugadores
   en los 4 mapas, con jugadores que se rinden a la mitad (antes o justo después de anotar).

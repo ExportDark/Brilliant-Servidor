@@ -11,6 +11,7 @@ from django.utils import timezone
 from salas.dominio import ResumenDePartida
 
 from . import rating
+from .temporadas import temporada_actual
 from .models import Participacion, PartidaClasificatoria
 
 registro_de_errores = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ def guardar(resumen: ResumenDePartida) -> PartidaClasificatoria:
     }
     with transaction.atomic():
         partida = PartidaClasificatoria.objects.create(
+            temporada=temporada_actual(),
             codigo=resumen.codigo,
             nivel=resumen.nivel,
             jugadores=len(resumen.participantes),

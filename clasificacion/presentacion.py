@@ -1,17 +1,55 @@
 """Cómo se le muestra la clasificación a la app: JSON con las ligas, las divisiones y los
 LP. Retador no se guarda: se calcula al leer, entre los de Maestro."""
 
+from datetime import timedelta
+
+from django.utils import timezone
+
 from . import ligas
-from .models import Clasificacion, Participacion
+from .models import Clasificacion, Participacion, TemporadaJugada
+from .temporadas import temporada_actual
+
+# Para ser Retador hay que haber jugado en estos días: nadie se queda con el título sin jugar.
+DIAS_DE_ACTIVIDAD_PARA_RETADOR = 14
 
 
 def retadores_de_hoy() -> set[int]:
-    """Los ids de cuenta que son Retador ahora."""
+    """Los ids de cuenta que son Retador ahora: los 3 de Maestro con más LP, con 100 o más y
+    que jugaron en los últimos [DIAS_DE_ACTIVIDAD_PARA_RETADOR] días."""
     maestros = Clasificacion.objects.filter(
         indice_de_liga__gte=ligas.INDICE_DE_MAESTRO,
         jugadas_de_clasificacion__gte=ligas.PARTIDAS_DE_CLASIFICACION,
+        actualizada__gte=timezone.now() - timedelta(days=DIAS_DE_ACTIVIDAD_PARA_RETADOR),
     ).values_list('usuario_id', 'lp')
     return ligas.retadores(list(maestros))
+
+
+def temporada_json() -> dict:
+    actual = temporada_actual()
+    return {'numero': actual.numero, 'empezo': actual.empezo.isoformat()}
+
+
+def temporada_pasada_json(foto: TemporadaJugada) -> dict:
+    """Cómo quedó una cuenta en una temporada que ya terminó."""
+    if not foto.clasificado:
+        rango = rango_json(None)
+    elif foto.retador:
+        rango = _rango_json(ligas.Rango(foto.indice_de_liga, foto.lp), 'retador', None, 'Retador')
+    else:
+        rango = _rango_de_codigo(ligas.Rango(foto.indice_de_liga, 0).codigo, foto.lp)
+    mejor = ligas.Rango(foto.mejor_indice, 0).nombre if foto.clasificado else None
+    return {
+        'temporada': foto.temporada.numero,
+        'rango': rango,
+        'mejor_liga': mejor,
+        'partidas': foto.partidas,
+        'victorias': foto.victorias,
+    }
+
+
+def temporadas_pasadas_de(usuario) -> list[dict]:
+    fotos = TemporadaJugada.objects.filter(usuario=usuario).select_related('temporada')
+    return [temporada_pasada_json(f) for f in fotos]
 
 
 def rango_json(cuenta: Clasificacion | None, retadores: set[int] | None = None) -> dict:

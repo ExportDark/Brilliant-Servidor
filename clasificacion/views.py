@@ -16,6 +16,8 @@ from .presentacion import (
     participacion_json,
     rango_json,
     retadores_de_hoy,
+    temporada_json,
+    temporadas_pasadas_de,
 )
 
 MAXIMO_EN_LA_TABLA = 200
@@ -45,14 +47,32 @@ class Tabla(APIView):
         en_clasificacion = Clasificacion.objects.filter(
             jugadas_de_clasificacion__lt=ligas.PARTIDAS_DE_CLASIFICACION,
         ).count()
-        return Response({'jugadores': filas, 'en_clasificacion': en_clasificacion})
+        clasificandose = (
+            Clasificacion.objects.filter(jugadas_de_clasificacion__lt=ligas.PARTIDAS_DE_CLASIFICACION)
+            .select_related('usuario')
+            .order_by('-jugadas_de_clasificacion', 'usuario__username')[:MAXIMO_EN_LA_TABLA]
+        )
+        return Response({
+            'temporada': temporada_json(),
+            'jugadores': filas,
+            'en_clasificacion': en_clasificacion,
+            'clasificandose': [
+                {'usuario': c.usuario.get_username(), 'jugadas_de_clasificacion': c.jugadas_de_clasificacion}
+                for c in clasificandose
+            ],
+        })
 
 
 class Yo(APIView):
     def get(self, request):
         cuenta = Clasificacion.objects.filter(usuario=request.user).first()
         return Response(
-            {'usuario': request.user.get_username(), 'rango': rango_json(cuenta), **estadisticas_json(cuenta)},
+            {
+                'usuario': request.user.get_username(),
+                'temporada': temporada_json(),
+                'rango': rango_json(cuenta),
+                **estadisticas_json(cuenta),
+            },
         )
 
 
@@ -69,10 +89,12 @@ class Perfil(APIView):
             mejor = ligas.Rango(cuenta.mejor_indice, 0).nombre
         return Response({
             'usuario': cuenta_de_usuario.get_username(),
+            'temporada': temporada_json(),
             'rango': rango_json(cuenta),
             'mejor_liga': mejor,
             **estadisticas_json(cuenta),
             'partidas_recientes': historial_de(cuenta_de_usuario),
+            'temporadas_pasadas': temporadas_pasadas_de(cuenta_de_usuario),
         })
 
 
