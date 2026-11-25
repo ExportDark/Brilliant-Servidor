@@ -29,6 +29,9 @@ from juego.validacion import (
     jugadas_legales,
 )
 
+from .cola import Cola
+from .errores import ErrorDeSala  # noqa: F401  (se importa de aquí)
+
 MAXIMO_DE_JUGADORES = 6
 MINIMO_PARA_EMPEZAR = 2
 SEGUNDOS_PARA_DESCONECTAR = 10
@@ -66,18 +69,6 @@ ULTIMO_JUGADOR = 'ultimo_jugador'
 TODOS_SE_FUERON = 'todos_se_fueron'
 # Alguien llegó a la meta de puntos (ver puntuacion.META_POR_JUGADORES).
 META_ALCANZADA = 'meta_alcanzada'
-
-
-class ErrorDeSala(Exception):
-    """Un pedido que no se puede cumplir. [codigo] es estable (la app decide qué decir
-    con él), [estado_http] es el código HTTP que le toca."""
-
-    def __init__(self, codigo: str, mensaje: str, estado_http: int = 400, **detalles):
-        super().__init__(mensaje)
-        self.codigo = codigo
-        self.mensaje = mensaje
-        self.estado_http = estado_http
-        self.detalles = detalles
 
 
 @dataclass
@@ -140,6 +131,9 @@ class Sala:
     meta: int | None = None
     ganadores: list[str] = field(default_factory=list)
     terminada_en: float | None = None
+    # Una sala que armó la cola de "Buscar partida": empieza sola, no tiene lobby ni anfitrión
+    # que mande, y es la única que cuenta para la clasificación. No va en la vista.
+    emparejada: bool = False
     # zona -> quiénes la llenaron, en orden: {'usuario', 'puesto', 'ronda'}
     puestos: dict[int, list[dict]] = field(default_factory=dict)
     version: int = 1
@@ -163,6 +157,8 @@ class Salas:
         # Las partidas que terminaron y todavía no se guardaron. El dominio no toca la base:
         # quien lo usa las retira con `retirar_resumenes`.
         self._resumenes: list[ResumenDePartida] = []
+        # La cola de "Buscar partida": comparte el cerrojo y el reloj de las salas.
+        self.cola = Cola(self)
 
     # ------------------------------------------------------------------ lobby
 
@@ -220,12 +216,38 @@ class Salas:
                     f'Hacen falta al menos {MINIMO_PARA_EMPEZAR} jugadores para empezar.',
                     409,
                 )
-            sala.estado = PREPARANDO
-            sala.meta = puntuacion.meta_para(len(sala.activos()))
-            sala.limite = ahora + SEGUNDOS_DE_PREPARACION
-            for jugador in sala.jugadores.values():
-                jugador.tablero = Tablero.vacio(sala.nivel)
-            sala.cambio()
+            self._empezar(sala, ahora)
+            return sala
+
+    @staticmethod
+    def _empezar(sala: Sala, ahora: float) -> None:
+        sala.estado = PREPARANDO
+        sala.meta = puntuacion.meta_para(len(sala.activos()))
+        sala.limite = ahora + SEGUNDOS_DE_PREPARACION
+        for jugador in sala.jugadores.values():
+            jugador.tablero = Tablero.vacio(sala.nivel)
+        sala.cambio()
+
+    def crear_emparejada(self, usuarios: list[str], nivel: int | None = None) -> Sala:
+        """La sala de una partida que armó la cola: con todos adentro, el mapa al azar (o el
+        [nivel]) y ya en el reparto. Nadie manda en ella: si se va el primero, los demás siguen."""
+        with self._cerrojo:
+            ahora = self._reloj()
+            self._limpiar(ahora)
+            if not MINIMO_PARA_EMPEZAR <= len(usuarios) <= MAXIMO_DE_JUGADORES or len(set(usuarios)) != len(usuarios):
+                raise ErrorDeSala('jugadores_invalidos', 'Esa partida no se puede armar con esos jugadores.', 409)
+            for usuario in usuarios:
+                self._exigir_sin_sala(usuario, ahora)
+            sala = Sala(
+                codigo=self._codigo_nuevo(),
+                anfitrion=usuarios[0],
+                nivel=nivel if nivel is not None else self._azar.choice(sorted(mapas())),
+                emparejada=True,
+            )
+            for usuario in usuarios:
+                sala.jugadores[usuario] = Jugador(usuario, ahora)
+            self._salas[sala.codigo] = sala
+            self._empezar(sala, ahora)
             return sala
 
     def rendirse(self, codigo: str, usuario: str) -> Sala:
@@ -425,7 +447,8 @@ class Salas:
         if not activos:
             self._terminar(sala, TODOS_SE_FUERON, [], ahora)
             return True
-        if sala.jugadores[sala.anfitrion].estado != ACTIVO:
+        # En una sala emparejada nadie es el anfitrión: la partida sigue mientras haya dos.
+        if not sala.emparejada and sala.jugadores[sala.anfitrion].estado != ACTIVO:
             self._terminar(sala, ANFITRION_SE_FUE, [j.usuario for j in activos], ahora)
             return True
         if len(activos) == 1:
@@ -447,9 +470,10 @@ class Salas:
     @staticmethod
     def _resumen(sala: Sala) -> ResumenDePartida | None:
         """La partida para la clasificación, o `None` si no cuenta: una sala que el
-        anfitrión cerró en el lobby no tuvo partida, y con menos de 2 no hay contra quién.
-        Irse durante el reparto cuenta: ya había empezado."""
-        if sala.motivo == SALA_CERRADA or sala.meta is None or len(sala.jugadores) < 2:
+        anfitrión cerró en el lobby no tuvo partida, y con menos de 2 no hay contra quién. Solo
+        cuentan las salas que armó la cola; las de código son amistosas. Irse durante el
+        reparto cuenta: ya había empezado."""
+        if not sala.emparejada or sala.motivo == SALA_CERRADA or sala.meta is None or len(sala.jugadores) < 2:
             return None
         activos = sorted(
             (j for j in sala.jugadores.values() if j.estado == ACTIVO),
@@ -762,6 +786,8 @@ class Salas:
         return None
 
     def _exigir_sin_sala(self, usuario: str, ahora: float) -> None:
+        if self.cola.esta_buscando(usuario):
+            raise ErrorDeSala('ya_estas_en_la_cola', 'Estás buscando partida: sal de la cola primero.', 409)
         if self._sala_activa_de(usuario, ahora) is not None:
             raise ErrorDeSala(
                 'ya_estas_en_una_sala',

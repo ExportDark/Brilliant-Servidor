@@ -162,15 +162,43 @@ app. La casilla de la ronda en curso no se ve, ni su número, hasta que la ronda
 secreto); al terminar la partida, todo. El panel de zonas (público) dice qué puestos se tomaron y cuántos puntos
 da el siguiente, o "agotada".
 
+### La cola: "Buscar partida" (`cola/`, 2026-11-25)
+
+Como el LoL: se busca, aparece la partida encontrada y hay 15 s para aceptar o rechazar. El
+dominio está en `salas/cola.py` (Python puro, con el cerrojo y el reloj de las salas; como
+ellas, **el tiempo solo corre cuando alguien pregunta**: quien deja de preguntar 10 s sale de
+la cola). Vive dentro de `Salas` (`salas.cola`).
+
+- **Cuántos juega:** el que más espera manda. Busca partidas de **4**; a los 30 s acepta de 3
+  y al minuto de 2. Siempre toma hasta 4 si ya están.
+- **Con quién:** los de MMR parecido. La ventana empieza en ±150 y crece 10 por segundo de
+  espera (al minuto, casi cualquiera). Se juntan los más cercanos al que más espera.
+- **La propuesta:** no dice contra quién se juega. Si todos aceptan, se crea la sala
+  (`Salas.crear_emparejada`: mapa al azar, ya en el reparto). Quien rechaza o no contesta
+  queda fuera de la cola (con su motivo); los demás vuelven a ella **con lo que llevaban
+  esperando**, avisados.
+- No se puede estar en la cola y en una sala a la vez, en ninguno de los dos sentidos
+  (`ya_estas_en_la_cola`, `ya_estas_en_una_sala`).
+
+| Método y ruta | Qué hace |
+|---|---|
+| `POST /cola/` | Se pone a buscar (con su MMR de la base; una cuenta nueva, 1000) |
+| `GET /cola/` | El estado: `fuera` (`buscando`: cuántos buscan; `motivo`: `no_aceptaste`, `rechazaste` o `sin_respuesta`), `buscando` (`segundos`, `aviso`: `alguien_no_acepto`), `propuesta` (`jugadores`, `aceptaron`, `acepte`, `segundos`) o `lista` (`codigo` de la sala; dura 30 s). **Preguntar cuenta como estar conectado** |
+| `POST /cola/aceptar/` | Acepta la partida encontrada (409 `sin_partida_encontrada` si no hay) |
+| `POST /cola/rechazar/` | La rechaza: sale de la cola |
+| `POST /cola/salir/` | Deja de buscar (con una partida encontrada, cuenta como rechazarla) |
+
 ### La clasificación (`clasificacion/`, 2026-11-24)
 
 Lo que el servidor recuerda de las partidas, para el ELO y la clasificación. Solo cuentan
 las salas del servidor: lo que corre en el celular (contra bots, en la WiFi) no se puede
 comprobar.
 
-- **Qué partida cuenta:** toda sala que pasó del lobby (`empezar`) con 2 o más jugadores,
-  sea cual sea su motivo de fin. No cuenta `sala_cerrada` (el anfitrión se fue del lobby).
-  Irse durante el reparto sí cuenta.
+- **Qué partida cuenta (desde 2026-11-25):** solo las salas que armó **la cola de "Buscar
+  partida"** (`Sala.emparejada`), con 2 o más jugadores y sea cual sea su motivo de fin. Las
+  salas con código son **amistosas**: se juegan igual pero no tocan el rango ni se guardan.
+  Irse durante el reparto sí cuenta. En una sala emparejada nadie es el anfitrión: la regla
+  "se fue el anfitrión, ganan los demás" no corre y la partida sigue mientras haya dos.
 - **El puesto de cada uno:** primero los que siguen jugando, por puntos y después por
   primeros puestos (los empatados comparten puesto); detrás, los que se rindieron o se
   desconectaron, y entre ellos el que se fue antes queda más abajo (`Jugador.salio_en`, con
@@ -305,7 +333,7 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1184 tests (más 1 que se salta a propósito):
+1215 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (88): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
@@ -321,7 +349,7 @@ opcional: la app de Android no lo necesita.
   tabla en el orden real); la API (la tabla, mi rango, el perfil, la partida por código); y
   las temporadas (la foto de cada cuenta, el reinicio suave, el historial que se conserva, el
   perfil con las pasadas, Retador que no juega hace dos semanas y el comando).
-- `salas\tests\` (313): el lobby, la preparación, las rondas, las desconexiones, los puntos
+- `salas\tests\` (344): el lobby, la preparación, las rondas, las desconexiones, los puntos
   y los puestos, la meta, la privacidad y lo que se ve del tablero de los demás, la API HTTP, y partidas enteras simuladas de 2 a 6 jugadores
   en los 4 mapas, con jugadores que se rinden a la mitad (antes o justo después de anotar).
   En cada ronda de esas partidas se revisa, desde la vista de cada jugador: que de los demás
@@ -329,4 +357,7 @@ opcional: la app de Android no lo necesita.
   meta no cambie, que la partida termine en cuanto alguien llega, que quien se fue no sume
   más puntos, y que con la misma `version` la vista sea la misma (si no, el 304 mentiría).
   Y la paridad con el motor de salas de la app (`test_paridad_con_la_app.py`). Y los
-  resúmenes de partida para la clasificación (`test_resumenes.py`).
+  resúmenes de partida para la clasificación (`test_resumenes.py`: solo cuentan las salas
+  emparejadas). Y la cola (`test_cola.py`, `test_api_cola.py`): el tamaño según la espera, la
+  ventana de MMR, aceptar, rechazar o no contestar, volver con su espera, no estar en cola y en
+  sala a la vez, la API y que solo la cola da LP.

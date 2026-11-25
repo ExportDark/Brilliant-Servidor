@@ -1,9 +1,23 @@
 """Las partidas terminadas, para la clasificación: el dominio deja un resumen de cada una
-(quién jugó y en qué puesto quedó), una sola vez, y sin tocar la base."""
+(quién jugó y en qué puesto quedó), una sola vez, y sin tocar la base. Solo cuentan las salas
+que armó la cola de "Buscar partida" (emparejadas); las de código son amistosas."""
 
-from salas.dominio import ANFITRION_SE_FUE, SALA_CERRADA, ULTIMO_JUGADOR
+from salas.dominio import SALA_CERRADA, ULTIMO_JUGADOR
 
-from .ayudantes import armar_sala, empezar_partida, empezar_preparacion, pasar_tiempo
+from .ayudantes import REPARTO, armar_sala, empezar_partida, empezar_preparacion, pasar_tiempo
+
+
+def _emparejada(salas, dados, usuarios, nivel=2):
+    """Una partida que armó la cola, ya en la ronda 1 con todos preparados."""
+    codigo = salas.crear_emparejada(usuarios, nivel).codigo
+    dados.poner(1, 3)
+    for usuario in usuarios:
+        salas.preparar(codigo, usuario, REPARTO)
+    return codigo
+
+
+def _emparejada_en_reparto(salas, usuarios, nivel=2):
+    return salas.crear_emparejada(usuarios, nivel).codigo
 
 
 def _puestos(resumen) -> dict[str, int]:
@@ -19,8 +33,17 @@ def test_una_sala_que_cerro_el_anfitrion_en_el_lobby_no_cuenta(salas):
     assert salas.retirar_resumenes() == []
 
 
-def test_cada_partida_sale_una_sola_vez(salas, dados):
+def test_una_partida_de_sala_con_codigo_es_amistosa_y_no_cuenta(salas, dados):
     codigo = empezar_partida(salas, dados, ['ana', 'beto'])
+
+    salas.rendirse(codigo, 'beto')
+
+    assert salas._salas[codigo].motivo == ULTIMO_JUGADOR
+    assert salas.retirar_resumenes() == []
+
+
+def test_cada_partida_sale_una_sola_vez(salas, dados):
+    codigo = _emparejada(salas, dados, ['ana', 'beto'])
     assert salas.retirar_resumenes() == []  # sigue jugándose
 
     salas.rendirse(codigo, 'beto')
@@ -36,23 +59,24 @@ def test_cada_partida_sale_una_sola_vez(salas, dados):
 
 
 def test_los_activos_van_por_puntos_y_primeros_y_los_empatados_comparten_puesto(salas, dados):
-    codigo = empezar_partida(salas, dados, ['ana', 'beto', 'carla'])
+    codigo = _emparejada(salas, dados, ['ana', 'beto', 'carla', 'dani'])
     sala = salas._salas[codigo]
     sala.jugadores['beto'].puntos, sala.jugadores['beto'].primeros = 5, 1
     sala.jugadores['carla'].puntos, sala.jugadores['carla'].primeros = 5, 1
     sala.jugadores['ana'].puntos = 9
+    sala.jugadores['dani'].puntos = 2
 
-    salas.rendirse(codigo, 'ana')  # el anfitrión se va: ganan los demás
+    salas.rendirse(codigo, 'dani')
+    salas._terminar(sala, 'tablero_lleno', ['ana'], salas._reloj())  # la partida se acaba aquí
 
     [resumen] = salas.retirar_resumenes()
-    assert resumen.motivo == ANFITRION_SE_FUE
-    assert _puestos(resumen) == {'beto': 1, 'carla': 1, 'ana': 3}
+    assert _puestos(resumen) == {'ana': 1, 'beto': 2, 'carla': 2, 'dani': 4}
 
 
 def test_quien_se_va_queda_detras_de_todos_y_el_que_se_fue_antes_queda_mas_abajo(
     salas, dados, reloj
 ):
-    codigo = empezar_partida(salas, dados, ['ana', 'beto', 'carla', 'dani'])
+    codigo = _emparejada(salas, dados, ['ana', 'beto', 'carla', 'dani'])
     sala = salas._salas[codigo]
     # Los que se van tienen más puntos que quien se queda: da igual, quedan detrás.
     for usuario, puntos in [('beto', 20), ('carla', 15), ('dani', 12)]:
@@ -72,19 +96,21 @@ def test_quien_se_va_queda_detras_de_todos_y_el_que_se_fue_antes_queda_mas_abajo
 
 
 def test_irse_durante_el_reparto_cuenta(salas, reloj):
-    codigo = empezar_preparacion(salas, ['ana', 'beto', 'carla'])
+    codigo = _emparejada_en_reparto(salas, ['ana', 'beto', 'carla'])
 
     reloj.avanzar(3)
     salas.rendirse(codigo, 'beto')
+    salas.estado(codigo, 'ana')
+    salas.estado(codigo, 'carla')
     reloj.avanzar(3)
-    salas.rendirse(codigo, 'ana')  # el anfitrión: gana carla
+    salas.rendirse(codigo, 'ana')  # queda carla sola: gana
 
     [resumen] = salas.retirar_resumenes()
     assert _puestos(resumen) == {'carla': 1, 'ana': 2, 'beto': 3}
 
 
 def test_quien_se_desconecta_queda_detras_con_su_estado(salas, dados, reloj):
-    codigo = empezar_partida(salas, dados, ['ana', 'beto'])
+    codigo = _emparejada(salas, dados, ['ana', 'beto'])
 
     pasar_tiempo(salas, reloj, codigo, ['ana'], 14)  # beto no le pregunta a la sala
 
@@ -94,7 +120,7 @@ def test_quien_se_desconecta_queda_detras_con_su_estado(salas, dados, reloj):
 
 
 def test_el_resumen_trae_los_puntos_y_los_primeros_de_cada_uno(salas, dados):
-    codigo = empezar_partida(salas, dados, ['ana', 'beto'])
+    codigo = _emparejada(salas, dados, ['ana', 'beto'])
     sala = salas._salas[codigo]
     sala.jugadores['ana'].puntos, sala.jugadores['ana'].primeros = 7, 2
 
@@ -103,3 +129,19 @@ def test_el_resumen_trae_los_puntos_y_los_primeros_de_cada_uno(salas, dados):
     [resumen] = salas.retirar_resumenes()
     ana = next(p for p in resumen.participantes if p.usuario == 'ana')
     assert (ana.puntos, ana.primeros) == (7, 2)
+
+
+def test_en_una_sala_emparejada_nadie_es_el_anfitrion_y_si_se_va_el_primero_la_partida_sigue(salas, dados, reloj):
+    codigo = _emparejada(salas, dados, ['ana', 'beto', 'carla'])
+
+    salas.rendirse(codigo, 'ana')  # el primero de la lista
+    reloj.avanzar(2)
+    salas.estado(codigo, 'beto')
+    salas.estado(codigo, 'carla')
+
+    assert salas._salas[codigo].estado != 'terminada'
+    assert salas.retirar_resumenes() == []
+    salas.rendirse(codigo, 'beto')  # queda carla sola: gana
+    [resumen] = salas.retirar_resumenes()
+    assert resumen.motivo == ULTIMO_JUGADOR
+    assert _puestos(resumen) == {'carla': 1, 'beto': 2, 'ana': 3}
