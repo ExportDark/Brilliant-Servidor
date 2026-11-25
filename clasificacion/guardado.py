@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from salas.dominio import ResumenDePartida
 
+from . import rating
 from .models import Participacion, PartidaClasificatoria
 
 registro_de_errores = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ def guardar(resumen: ResumenDePartida) -> PartidaClasificatoria:
             )
             for p in resumen.participantes
         )
+        rating.aplicar(partida)
     return partida
 
 

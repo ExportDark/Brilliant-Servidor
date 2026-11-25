@@ -42,3 +42,26 @@ class Participacion(models.Model):
 
     class Meta:
         ordering = ['puesto', 'id']
+
+
+class Clasificacion(models.Model):
+    """El rating y el rango de una cuenta. Se crea con la primera partida clasificatoria y
+    se borra con la cuenta.
+
+    `mu` y `sigma` son el rating de OpenSkill (la habilidad y cuánto se duda de ella); de
+    ahí sale el MMR oculto. `indice_de_liga` y `lp` son lo que se ve (ver `ligas.py`), y no
+    significan nada hasta terminar las partidas de clasificación."""
+
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='clasificacion')
+    mu = models.FloatField(default=25.0)
+    sigma = models.FloatField(default=25.0 / 3)
+    indice_de_liga = models.PositiveSmallIntegerField(default=0)
+    lp = models.IntegerField(default=0)
+    partidas = models.PositiveIntegerField(default=0)
+    victorias = models.PositiveIntegerField(default=0)
+    # Cuántas de las partidas de clasificación jugó (de 5).
+    jugadas_de_clasificacion = models.PositiveSmallIntegerField(default=0)
+    # Cuántas partidas le quedan sin poder bajar de división, después de subir.
+    colchon = models.PositiveSmallIntegerField(default=0)
+    mejor_indice = models.PositiveSmallIntegerField(default=0)
+    actualizada = models.DateTimeField(auto_now=True)

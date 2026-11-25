@@ -1,6 +1,6 @@
-# zeroconf se instala en Python puro, sin sus partes compiladas: el Control de
+# zeroconf y openskill se instalan en Python puro, sin sus partes compiladas: el Control de
 # Aplicaciones de Windows bloquea esas DLL, que no están firmadas.
---no-binary zeroconf
+--no-binary zeroconf,openskill
 Django==6.1.2
 djangorestframework==3.18.3
 djoser==2.3.5
@@ -11,5 +11,6 @@ uvicorn==0.54.0
 cryptography==50.0.2
 psutil==7.2.2
 zeroconf==0.153.0
+openskill==6.2.0
 pytest==9.2.0
 pytest-django==4.14.0

@@ -184,7 +184,42 @@ comprobar.
   rango antes y después). Si se borra una cuenta, sus participaciones quedan con el nombre
   y sin usuario ("Cuenta borrada"): los demás conservan su historial.
 - La vista de la sala **no** cambia (la paridad con la app y la privacidad siguen igual):
-  lo de la clasificación irá por rutas aparte.
+  lo de la clasificación va por rutas aparte.
+
+**El rating** (`rating.py`) usa **OpenSkill** (Weng-Lin, modelo Plackett-Luce), pensado para
+todos contra todos con 2 o más jugadores: lleva la habilidad (`mu`, 25 al empezar) y la duda
+(`sigma`) de cada cuenta, así los nuevos se acomodan rápido y los veteranos se mueven menos.
+Se instala en Python puro (`--no-binary`, como `zeroconf`). De `mu` sale el **MMR oculto**:
+`1000 + 40·(mu − 25)`.
+
+**Las ligas y los LP** (`ligas.py`, Python puro) son los del League of Legends de 2013 a
+2018: Bronce, Plata, Oro, Platino y Diamante, cada una con divisiones de la V a la I, y
+Maestro; Retador son los 3 de Maestro con más LP, con 100 o más, y se calcula al leer.
+- **5 partidas de clasificación** al empezar, sin rango a la vista. Con la quinta entra en
+  la división que le toca a su MMR, con 0 LP y como mucho en Platino I.
+- **LP por partida:** de +20 al primero a −20 al último, en línea recta (con 2 jugadores,
+  ±20; con 6, +20, +12, +4, −4, −12, −20; los empatados promedian su puesto), ajustados por
+  el MMR: por encima de la división se gana más y se pierde menos, por debajo al revés
+  (entre la mitad y una vez y media). Quien gana siempre gana al menos 3 y el último pierde
+  al menos 3.
+- **Subir:** con 100 LP, a la división siguiente con los LP que sobran (de Diamante I a
+  Maestro). **Bajar:** con menos de 0, a la anterior con 75 LP; después de subir hay 3
+  partidas de colchón en que se queda en 0. En Bronce V no se baja más. Sin temporadas ni
+  pérdida por inactividad, por ahora.
+
+**La API** (`/clasificacion/`; todo pide sesión). Los errores salen como en las salas
+(`{"codigo", "detail"}`).
+
+| Ruta | Qué devuelve |
+|---|---|
+| `GET clasificacion/` | `jugadores`: los clasificados, del rango más alto al más bajo (`puesto`, `usuario`, `rango`, `partidas`, `victorias`, `porcentaje_de_victorias`; hasta 200), y `en_clasificacion`: cuántos siguen en sus 5 partidas |
+| `GET clasificacion/yo/` | Mi rango y mis estadísticas |
+| `GET clasificacion/jugadores/<usuario>/` | El perfil de un jugador: `rango`, `mejor_liga`, estadísticas y `partidas_recientes` (las últimas 20, con el puesto, los puntos, el cambio de LP y el rango antes y después). 404 `jugador_no_encontrado` |
+| `GET clasificacion/partidas/<código>/` | Cómo me fue en esa partida: el puesto, el `cambio` de LP y el `rango_antes` y `rango_despues`. 404 `partida_no_encontrada` si todavía no se guardó |
+
+El `rango` es `{clasificado, jugadas_de_clasificacion, de_clasificacion, liga, division,
+lp, nombre}`: `liga` es `bronce`, `plata`, `oro`, `platino`, `diamante`, `maestro` o
+`retador`; mientras se clasifica, `liga`, `division`, `lp` y `nombre` son `null`.
 
 ### Las reglas del juego, en Python
 
@@ -256,16 +291,20 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1126 tests (más 1 que se salta a propósito):
+1173 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (88): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
   el anuncio en la red.
 - `juego\tests\` (708): las reglas de color, el tablero y los mapas, la validación de
   jugadas, los puntos, y la paridad con las reglas de la app (320 tableros).
-- `clasificacion\tests\` (6): una partida jugada por la API queda guardada una sola vez con
+- `clasificacion\tests\` (53): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
-  si guardar falla el pedido responde igual.
+  si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
+  jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón, Maestro y Retador);
+  el rating (clasificación, ganar y perder LP, quien se fue cuenta como último, cuentas
+  borradas, y una simulación de 250 partidas con jugadores de habilidad fija que deja la
+  tabla en el orden real); y la API (la tabla, mi rango, el perfil, la partida por código).
 - `salas\tests\` (313): el lobby, la preparación, las rondas, las desconexiones, los puntos
   y los puestos, la meta, la privacidad y lo que se ve del tablero de los demás, la API HTTP, y partidas enteras simuladas de 2 a 6 jugadores
   en los 4 mapas, con jugadores que se rinden a la mitad (antes o justo después de anotar).
