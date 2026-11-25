@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'corsheaders',
     'cuentas',
     'salas',
+    'clasificacion',
 ]
 
 MIDDLEWARE = [

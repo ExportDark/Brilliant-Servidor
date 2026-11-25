@@ -10,6 +10,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from clasificacion.guardado import guardar_las_terminadas
+
 from . import registro as modulo_registro
 from .dominio import SALA_CERRADA, ErrorDeSala
 
@@ -27,6 +29,13 @@ def _datos(request) -> dict:
 
 class _VistaDeSala(APIView):
     """Base: convierte los `ErrorDeSala` en respuestas con su código HTTP."""
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        # Si con este pedido (o con el paso del tiempo, que solo corre cuando alguien
+        # pregunta) terminó alguna partida, se guarda ahora, ya sin el cerrojo de las salas.
+        respuesta = super().finalize_response(request, response, *args, **kwargs)
+        guardar_las_terminadas(_registro())
+        return respuesta
 
     def handle_exception(self, exc):
         if isinstance(exc, ErrorDeSala):

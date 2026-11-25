@@ -95,6 +95,33 @@ class Jugador:
     # ronda -> la casilla que anotó en ella. Sirve para que los demás vean su tablero
     # chico: la de la ronda en curso no se muestra hasta que la ronda termina.
     jugadas: dict[int, str] = field(default_factory=dict)
+    # La hora (del reloj de la sala) en que se rindió o se desconectó, si se fue. Sirve para
+    # ordenar a los que se fueron en la clasificación: no va en la vista.
+    salio_en: float | None = None
+
+
+@dataclass(frozen=True)
+class Participante:
+    """Cómo le fue a un jugador en una partida terminada, para la clasificación."""
+
+    usuario: str
+    puesto: int
+    puntos: int
+    primeros: int
+    estado: str
+
+
+@dataclass(frozen=True)
+class ResumenDePartida:
+    """Una partida que cuenta para la clasificación, ya terminada: quién jugó y en qué
+    puesto quedó cada uno. Los empatados comparten puesto; los que se rindieron o se
+    desconectaron quedan detrás de todos los que siguieron, y entre ellos el que se fue
+    antes queda más abajo."""
+
+    codigo: str
+    nivel: int
+    motivo: str
+    participantes: tuple[Participante, ...]
 
 
 @dataclass
@@ -133,6 +160,9 @@ class Salas:
         self._tirar_dado = tirar_dado or (lambda: self._azar.randint(1, 6))
         self._salas: dict[str, Sala] = {}
         self._cerrojo = threading.RLock()
+        # Las partidas que terminaron y todavía no se guardaron. El dominio no toca la base:
+        # quien lo usa las retira con `retirar_resumenes`.
+        self._resumenes: list[ResumenDePartida] = []
 
     # ------------------------------------------------------------------ lobby
 
@@ -208,6 +238,7 @@ class Salas:
                 self._salir_del_lobby(sala, usuario, ahora)
             elif sala.estado in (PREPARANDO, JUGANDO) and jugador.estado == ACTIVO:
                 jugador.estado = SE_RINDIO
+                jugador.salio_en = ahora
                 sala.cambio()
                 self._actualizar(sala, ahora)
             return sala
@@ -353,6 +384,7 @@ class Salas:
                     self._salir_del_lobby(sala, jugador.usuario, ahora)
                 else:
                     jugador.estado = DESCONECTADO
+                    jugador.salio_en = ahora
                     sala.cambio()
                 return True
 
@@ -408,6 +440,48 @@ class Salas:
         sala.terminada_en = ahora
         sala.limite = None
         sala.cambio()
+        resumen = self._resumen(sala)
+        if resumen is not None:
+            self._resumenes.append(resumen)
+
+    @staticmethod
+    def _resumen(sala: Sala) -> ResumenDePartida | None:
+        """La partida para la clasificación, o `None` si no cuenta: una sala que el
+        anfitrión cerró en el lobby no tuvo partida, y con menos de 2 no hay contra quién.
+        Irse durante el reparto cuenta: ya había empezado."""
+        if sala.motivo == SALA_CERRADA or sala.meta is None or len(sala.jugadores) < 2:
+            return None
+        activos = sorted(
+            (j for j in sala.jugadores.values() if j.estado == ACTIVO),
+            key=lambda j: (-j.puntos, -j.primeros),
+        )
+        salieron = sorted(
+            (j for j in sala.jugadores.values() if j.estado != ACTIVO),
+            key=lambda j: -(j.salio_en if j.salio_en is not None else float('-inf')),
+        )
+        participantes = []
+        puesto = 0
+        anterior = None
+        for posicion, jugador in enumerate(activos + salieron, start=1):
+            llave = (
+                ('activo', jugador.puntos, jugador.primeros)
+                if jugador.estado == ACTIVO
+                else ('salio', jugador.salio_en)
+            )
+            if llave != anterior:
+                puesto = posicion
+                anterior = llave
+            participantes.append(
+                Participante(jugador.usuario, puesto, jugador.puntos, jugador.primeros, jugador.estado)
+            )
+        return ResumenDePartida(sala.codigo, sala.nivel, sala.motivo, tuple(participantes))
+
+    def retirar_resumenes(self) -> list[ResumenDePartida]:
+        """Las partidas que terminaron desde la última vez que se llamó, en el orden en
+        que terminaron. Cada partida sale una sola vez."""
+        with self._cerrojo:
+            resumenes, self._resumenes = self._resumenes, []
+            return resumenes
 
     def _salir_del_lobby(self, sala: Sala, usuario: str, ahora: float) -> None:
         if usuario == sala.anfitrion:

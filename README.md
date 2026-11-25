@@ -162,6 +162,30 @@ app. La casilla de la ronda en curso no se ve, ni su número, hasta que la ronda
 secreto); al terminar la partida, todo. El panel de zonas (público) dice qué puestos se tomaron y cuántos puntos
 da el siguiente, o "agotada".
 
+### La clasificación (`clasificacion/`, 2026-11-24)
+
+Lo que el servidor recuerda de las partidas, para el ELO y la clasificación. Solo cuentan
+las salas del servidor: lo que corre en el celular (contra bots, en la WiFi) no se puede
+comprobar.
+
+- **Qué partida cuenta:** toda sala que pasó del lobby (`empezar`) con 2 o más jugadores,
+  sea cual sea su motivo de fin. No cuenta `sala_cerrada` (el anfitrión se fue del lobby).
+  Irse durante el reparto sí cuenta.
+- **El puesto de cada uno:** primero los que siguen jugando, por puntos y después por
+  primeros puestos (los empatados comparten puesto); detrás, los que se rindieron o se
+  desconectaron, y entre ellos el que se fue antes queda más abajo (`Jugador.salio_en`, con
+  el reloj de la sala).
+- **Cómo llega a la base:** el dominio de las salas sigue siendo Python puro, sin base. Al
+  terminar una partida que cuenta deja un `ResumenDePartida` en una cola
+  (`Salas.retirar_resumenes`), y las vistas de `/salas/` lo guardan al contestar
+  (`clasificacion/guardado.py`), ya sin el cerrojo. Si guardar falla, se anota en el
+  registro de errores y el pedido responde igual.
+- **Los modelos:** `PartidaClasificatoria` y `Participacion` (con el puesto, los puntos y el
+  rango antes y después). Si se borra una cuenta, sus participaciones quedan con el nombre
+  y sin usuario ("Cuenta borrada"): los demás conservan su historial.
+- La vista de la sala **no** cambia (la paridad con la app y la privacidad siguen igual):
+  lo de la clasificación irá por rutas aparte.
+
 ### Las reglas del juego, en Python
 
 `juego/` tiene las reglas de color, el tablero con los 4 mapas y la validación de jugadas,
@@ -232,18 +256,22 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1113 tests (más 1 que se salta a propósito):
+1126 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (88): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
   el anuncio en la red.
 - `juego\tests\` (708): las reglas de color, el tablero y los mapas, la validación de
   jugadas, los puntos, y la paridad con las reglas de la app (320 tableros).
-- `salas\tests\` (306): el lobby, la preparación, las rondas, las desconexiones, los puntos
+- `clasificacion\tests\` (6): una partida jugada por la API queda guardada una sola vez con
+  el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
+  si guardar falla el pedido responde igual.
+- `salas\tests\` (313): el lobby, la preparación, las rondas, las desconexiones, los puntos
   y los puestos, la meta, la privacidad y lo que se ve del tablero de los demás, la API HTTP, y partidas enteras simuladas de 2 a 6 jugadores
   en los 4 mapas, con jugadores que se rinden a la mitad (antes o justo después de anotar).
   En cada ronda de esas partidas se revisa, desde la vista de cada jugador: que de los demás
   solo llegue lo público (sus casillas sin números, nunca la de la ronda en curso), que la
   meta no cambie, que la partida termine en cuanto alguien llega, que quien se fue no sume
   más puntos, y que con la misma `version` la vista sea la misma (si no, el 304 mentiría).
-  Y la paridad con el motor de salas de la app (`test_paridad_con_la_app.py`).
+  Y la paridad con el motor de salas de la app (`test_paridad_con_la_app.py`). Y los
+  resúmenes de partida para la clasificación (`test_resumenes.py`).
