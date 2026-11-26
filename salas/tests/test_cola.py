@@ -238,3 +238,33 @@ def test_la_partida_lista_se_olvida_si_nadie_la_recoge(salas, reloj):
     reloj.avanzar(c.SEGUNDOS_DE_LISTA + 1)
 
     assert salas.cola.estado('ana')['estado'] == 'fuera'
+
+
+def test_quien_se_cae_de_la_cola_por_no_preguntar_lo_sabe_al_volver(salas, reloj):
+    buscar(salas, 'ana')
+    buscar(salas, 'beto')
+
+    avanzar(salas, reloj, c.SEGUNDOS_PARA_DESCONECTAR + 2, ['ana'])
+
+    estado = salas.cola.estado('beto')
+    assert (estado['estado'], estado['motivo']) == ('fuera', c.SIN_RESPUESTA)
+
+
+def test_si_no_se_puede_armar_la_sala_nadie_se_pierde_y_vuelven_a_la_cola(salas, reloj, monkeypatch):
+    _propuesta_de_dos(salas, reloj)
+
+    def falla(*_):
+        raise ErrorDeSala('jugadores_invalidos', 'No se puede.', 409)
+
+    monkeypatch.setattr(salas, 'crear_emparejada', falla)
+    salas.cola.aceptar('ana')
+    salas.cola.aceptar('beto')
+
+    for usuario in ('ana', 'beto'):
+        estado = salas.cola.estado(usuario)
+        # Siguen en la cola (y como siguen juntos, la cola les vuelve a proponer la partida,
+        # con nadie aceptada todavía): ninguno quedó fuera ni con una sala fantasma.
+        assert estado['estado'] in ('buscando', 'propuesta')
+        assert estado.get('aceptaron', 0) == 0
+    assert salas.cola.cuantos_buscan() == 2
+    assert salas._salas == {}

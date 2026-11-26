@@ -196,6 +196,8 @@ class Cola:
                 if propuesta is not None:
                     self._deshacer(propuesta, ahora, {buscador.usuario: SIN_RESPUESTA})
                 self._buscando.pop(buscador.usuario, None)
+                # Cuando vuelva a preguntar, sabrá por qué ya no está en la cola.
+                self._fuera[buscador.usuario] = (SIN_RESPUESTA, ahora + SEGUNDOS_DE_AVISO)
 
         for propuesta in list(self._propuestas):
             if ahora >= propuesta.vence:
@@ -224,7 +226,16 @@ class Cola:
         # Antes de crear la sala: mientras buscan, las salas no los dejan entrar en una.
         for usuario in usuarios:
             self._buscando.pop(usuario, None)
-        sala = self._salas.crear_emparejada(usuarios)
+        try:
+            sala = self._salas.crear_emparejada(usuarios)
+        except ErrorDeSala:
+            # No debería pasar (nadie busca estando en una sala), pero si pasa nadie se pierde:
+            # todos vuelven a la cola con lo que llevaban esperando.
+            for buscador in propuesta.buscadores:
+                self._buscando[buscador.usuario] = buscador
+                buscador.aviso = ALGUIEN_NO_ACEPTO
+                buscador.aviso_hasta = ahora + SEGUNDOS_DE_AVISO
+            return
         for usuario in usuarios:
             self._listas[usuario] = (sala.codigo, ahora + SEGUNDOS_DE_LISTA)
 
