@@ -104,7 +104,7 @@ def test_quien_no_se_clasifico_en_la_temporada_pasada_sale_sin_liga():
 
 
 def test_un_retador_de_la_temporada_pasada_sale_como_retador():
-    clasificada('ana', ligas.INDICE_DE_MAESTRO, 340)
+    clasificada('ana', ligas.INDICE_DE_MAESTRO, 340, partidas=30)
 
     nueva_temporada()
 
@@ -142,3 +142,25 @@ def test_el_comando_cierra_la_temporada_y_lo_cuenta(capsys):
 
     assert 'Terminó la temporada 1' in capsys.readouterr().out
     assert temporada_actual().numero == 2
+
+
+def test_quien_no_jugo_en_la_temporada_no_recibe_foto_pero_si_el_reinicio():
+    clasificada('ana', 13, 45, partidas=20, victorias=9, mu=35)
+    inactiva = clasificada('beto', 13, 45, partidas=0, mu=35)
+
+    nueva_temporada()
+    inactiva.refresh_from_db()
+
+    assert TemporadaJugada.objects.filter(usuario__username='ana').count() == 1
+    assert not TemporadaJugada.objects.filter(usuario__username='beto').exists()
+    assert inactiva.mu == pytest.approx(30) and inactiva.jugadas_de_clasificacion == 0
+
+
+def test_quien_solo_jugo_la_temporada_1_no_tiene_una_fila_vacia_en_la_2():
+    partida(('ana', 1), ('beto', 2))
+    nueva_temporada()
+    nueva_temporada()
+
+    pasadas = cliente_de('ana').get('/clasificacion/jugadores/ana/').data['temporadas_pasadas']
+
+    assert [p['temporada'] for p in pasadas] == [1]

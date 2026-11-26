@@ -17,9 +17,17 @@ _MODELO = PlackettLuce()
 
 def aplicar(partida: PartidaClasificatoria) -> None:
     """Pone al día el rating y el rango de los que jugaron [partida], y anota en cada
-    participación cómo estaba y cómo quedó. En una partida anulada (terminó por abandono
-    antes de la ronda 3) solo cambian los que se fueron: pierden como últimos. Quien ya no tiene cuenta no cuenta; con menos de
-    2 cuentas no hay contra quién y no se hace nada."""
+    participación cómo estaba y cómo quedó.
+
+    - **Quien se fue (se rindió o se desconectó) pierde como último**, aunque su salida haya
+      sido tarde y el orden de salida lo deje a media tabla: los LP se calculan con el último
+      puesto. Para el rating oculto (OpenSkill) sí se usa el orden de salida: es información
+      real de habilidad. Y nunca suma una victoria.
+    - En una partida anulada (terminó por abandono antes de la ronda 3) solo cambian los que
+      se fueron.
+    - Quien ya no tiene cuenta no cuenta: los puestos se vuelven a numerar entre las cuentas
+      que quedan (conservando los empates), para que los LP sigan en su escala. Con menos de 2
+      cuentas no hay contra quién y no se hace nada."""
     participaciones = [p for p in partida.participaciones.select_related('usuario') if p.usuario is not None]
     if len(participaciones) < 2:
         return
@@ -28,18 +36,27 @@ def aplicar(partida: PartidaClasificatoria) -> None:
             p.id: Clasificacion.objects.select_for_update().get_or_create(usuario=p.usuario)[0]
             for p in participaciones
         }
-        puestos = [p.puesto for p in participaciones]
+        # Los puestos entre las cuentas que quedan: 1, 2, 2, 4... (los empates se conservan).
+        puestos = [1 + sum(1 for otra in participaciones if otra.puesto < p.puesto) for p in participaciones]
         promedios = ligas.puestos_promedio(puestos)
+        jugadores = len(participaciones)
         nuevos = _MODELO.rate(
             [[_MODELO.rating(mu=cuentas[p.id].mu, sigma=cuentas[p.id].sigma)] for p in participaciones],
             ranks=puestos,
         )
-        for participacion, promedio, [nuevo] in zip(participaciones, promedios, nuevos):
-            if partida.anulada and participacion.estado == 'activo':
+        for participacion, puesto, promedio, [nuevo] in zip(participaciones, puestos, promedios, nuevos):
+            se_quedo = participacion.estado == 'activo'
+            if partida.anulada and se_quedo:
                 _sin_cambio(cuentas[participacion.id], participacion)
                 continue
             _actualizar(
-                cuentas[participacion.id], participacion, len(participaciones), promedio, nuevo.mu, nuevo.sigma,
+                cuentas[participacion.id],
+                participacion,
+                jugadores,
+                promedio if se_quedo else jugadores,
+                nuevo.mu,
+                nuevo.sigma,
+                gano=se_quedo and puesto == 1,
             )
 
 
@@ -54,14 +71,22 @@ def _sin_cambio(cuenta: Clasificacion, participacion: Participacion) -> None:
         participacion.save()
 
 
-def _actualizar(cuenta: Clasificacion, participacion: Participacion, jugadores: int, promedio: float, mu: float, sigma: float) -> None:
+def _actualizar(
+    cuenta: Clasificacion,
+    participacion: Participacion,
+    jugadores: int,
+    promedio: float,
+    mu: float,
+    sigma: float,
+    gano: bool,
+) -> None:
     clasificada_antes = cuenta.jugadas_de_clasificacion >= ligas.PARTIDAS_DE_CLASIFICACION
     antes = ligas.Rango(cuenta.indice_de_liga, cuenta.lp)
     mmr_antes = ligas.mmr_de(cuenta.mu)
 
     cuenta.mu, cuenta.sigma = mu, sigma
     cuenta.partidas += 1
-    if participacion.puesto == 1:
+    if gano:
         cuenta.victorias += 1
 
     if clasificada_antes:

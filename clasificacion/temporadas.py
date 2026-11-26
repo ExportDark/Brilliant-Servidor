@@ -48,7 +48,10 @@ def nueva_temporada() -> Temporada:
                 victorias=cuenta.victorias,
                 mejor_indice=cuenta.mejor_indice,
             )
+            # Solo de quien jugó en la temporada: si no, su perfil se llenaría de "Sin clasificar"
+            # de temporadas en las que ni estuvo. El reinicio, en cambio, es para todos.
             for cuenta in cuentas
+            if cuenta.partidas > 0
         )
         for cuenta in cuentas:
             cuenta.mu = 25 + (cuenta.mu - 25) * CONSERVA_DE_LA_HABILIDAD

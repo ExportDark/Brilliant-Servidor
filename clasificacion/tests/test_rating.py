@@ -184,3 +184,93 @@ def test_una_simulacion_de_partidas_deja_la_tabla_en_el_orden_de_la_habilidad_re
     assert set(por_rating[-2:]) == {'elena', 'fede'}
     # Y las ligas que se ven siguen ese orden en los extremos.
     assert (_de('ana').indice_de_liga, _de('ana').lp) > (_de('fede').indice_de_liga, _de('fede').lp)
+
+
+def _guardar_con_salidas(codigo, motivo, ronda, *participantes):
+    from clasificacion.guardado import guardar
+    from salas.dominio import Participante, ResumenDePartida
+
+    for nombre, *_ in participantes:
+        cuenta(nombre)
+    return guardar(ResumenDePartida(codigo, 2, motivo, tuple(Participante(*p) for p in participantes), ronda))
+
+
+def test_quien_se_va_nunca_gana_lp_aunque_su_salida_lo_deje_a_media_tabla():
+    for nombre in ('ana', 'beto', 'carla', 'dario'):
+        clasificada(nombre, 7, 40)
+
+    # dario se fue tarde (2.º de 4 por orden de salida), beto y carla antes; queda ana.
+    _guardar_con_salidas(
+        'SALIDAS', 'ultimo_jugador', 6,
+        ('ana', 1, 9, 1, 'activo'),
+        ('dario', 2, 6, 0, 'se_rindio'),
+        ('carla', 3, 4, 0, 'se_rindio'),
+        ('beto', 4, 2, 0, 'se_rindio'),
+    )
+
+    for nombre in ('dario', 'carla', 'beto'):
+        assert _de(nombre).lp < 40, f'{nombre} se fue y no puede ganar LP'
+        assert Participacion.objects.get(nombre=nombre).cambio < 0
+    # Todos los que se fueron pierden igual que el último de la tabla.
+    assert len({Participacion.objects.get(nombre=n).cambio for n in ('dario', 'carla', 'beto')}) == 1
+    assert _de('ana').lp > 40
+
+
+def test_en_una_anulada_quien_se_va_pierde_como_ultimo_aunque_su_puesto_sea_mejor():
+    clasificada('ana', 7, 40)
+    clasificada('beto', 7, 40)
+    clasificada('carla', 7, 40)
+
+    _guardar_con_salidas(
+        'ANUL3', 'ultimo_jugador', 1,
+        ('ana', 1, 0, 0, 'activo'),
+        ('beto', 2, 0, 0, 'se_rindio'),
+        ('carla', 3, 0, 0, 'se_rindio'),
+    )
+
+    assert Participacion.objects.get(nombre='beto').cambio == Participacion.objects.get(nombre='carla').cambio < 0
+    assert Participacion.objects.get(nombre='ana').cambio == 0
+
+
+def test_quien_se_fue_no_suma_una_victoria_ni_cuando_se_van_todos_ni_empatados():
+    _guardar_con_salidas(
+        'TODOS', 'todos_se_fueron', 4,
+        ('ana', 1, 0, 0, 'desconectado'),
+        ('beto', 1, 0, 0, 'desconectado'),
+        ('carla', 3, 0, 0, 'se_rindio'),
+    )
+
+    for nombre in ('ana', 'beto', 'carla'):
+        assert (_de(nombre).partidas, _de(nombre).victorias) == (1, 0)
+
+
+def test_con_una_cuenta_borrada_los_lp_siguen_en_su_escala():
+    clasificada('ana', 7, 40, mu=25 + (ligas.referencia_de(7) - ligas.MMR_INICIAL) / ligas.MMR_POR_MU)
+    clasificada('beto', 7, 40, mu=25 + (ligas.referencia_de(7) - ligas.MMR_INICIAL) / ligas.MMR_POR_MU)
+    from clasificacion.guardado import guardar
+    from salas.dominio import Participante, ResumenDePartida
+
+    # Eran 3: se borró la del medio. Beto, que quedó 3.º de 3, ahora es el último de 2.
+    guardar(ResumenDePartida('BORRADA', 2, 'tablero_lleno', (
+        Participante('ana', 1, 9, 1, 'activo'),
+        Participante('fantasma', 2, 7, 0, 'activo'),
+        Participante('beto', 3, 3, 0, 'activo'),
+    )))
+
+    assert Participacion.objects.get(nombre='ana').cambio == 20
+    assert Participacion.objects.get(nombre='beto').cambio == -20, 'como último de 2, no de 3'
+
+
+def test_si_se_borra_la_cuenta_del_primero_el_siguiente_pasa_a_ser_el_primero_y_gana():
+    clasificada('ana', 7, 40)
+    clasificada('beto', 7, 40)
+    from clasificacion.guardado import guardar
+    from salas.dominio import Participante, ResumenDePartida
+
+    guardar(ResumenDePartida('PRIMERO', 2, 'tablero_lleno', (
+        Participante('fantasma', 1, 20, 3, 'activo'),
+        Participante('ana', 2, 9, 1, 'activo'),
+        Participante('beto', 3, 3, 0, 'activo'),
+    )))
+
+    assert (_de('ana').victorias, _de('beto').victorias) == (1, 0)

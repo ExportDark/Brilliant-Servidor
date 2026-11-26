@@ -183,7 +183,7 @@ la cola). Vive dentro de `Salas` (`salas.cola`).
 | Método y ruta | Qué hace |
 |---|---|
 | `POST /cola/` | Se pone a buscar (con su MMR de la base; una cuenta nueva, 1000) |
-| `GET /cola/` | El estado: `fuera` (`buscando`: cuántos buscan; `motivo`: `no_aceptaste`, `rechazaste` o `sin_respuesta`), `buscando` (`segundos`, `aviso`: `alguien_no_acepto`), `propuesta` (`jugadores`, `aceptaron`, `acepte`, `segundos`) o `lista` (`codigo` de la sala; dura 30 s). **Preguntar cuenta como estar conectado** |
+| `GET /cola/` | El estado: `fuera` (`buscando`: cuántos buscan; `motivo`: `no_aceptaste`, `rechazaste` o `sin_respuesta`, también si la cola te sacó por dejar de preguntar), `buscando` (`segundos`, `aviso`: `alguien_no_acepto`), `propuesta` (`jugadores`, `aceptaron`, `acepte`, `segundos`) o `lista` (`codigo` de la sala; dura 30 s). **Preguntar cuenta como estar conectado** |
 | `POST /cola/aceptar/` | Acepta la partida encontrada (409 `sin_partida_encontrada` si no hay) |
 | `POST /cola/rechazar/` | La rechaza: sale de la cola |
 | `POST /cola/salir/` | Deja de buscar (con una partida encontrada, cuenta como rechazarla) |
@@ -230,6 +230,11 @@ Maestro; Retador son los 3 de Maestro con más LP, con 100 o más, y se calcula 
   el MMR: por encima de la división se gana más y se pierde menos, por debajo al revés
   (entre la mitad y una vez y media). Quien gana siempre gana al menos 3 y el último pierde
   al menos 3.
+- **Quien se va pierde como último, siempre.** Aunque su salida haya sido tarde y el orden de
+  salida lo deje a media tabla, sus LP se calculan con el último puesto (nunca gana LP ni una
+  victoria); el orden de salida solo cuenta para el rating oculto. Y si se borró una cuenta a
+  mitad de partida, los puestos se vuelven a numerar entre las que quedan (los LP siguen en su
+  escala).
 - **Partidas anuladas** (como el *remake* del LoL): si la partida termina por abandono
   (`ultimo_jugador` o `todos_se_fueron`) **antes de la ronda 3**, quien se fue pierde LP
   igual (como último) y a los que se quedaron no se les toca nada: queda su participación con
@@ -250,7 +255,7 @@ servidor, con el servidor encendido o apagado:
 .venv\Scripts\python.exe manage.py nueva_temporada
 ```
 
-Guarda cómo quedó cada cuenta (`TemporadaJugada`: liga, LP, si era Retador, partidas,
+Guarda cómo quedó cada cuenta **que jugó en esa temporada** (`TemporadaJugada`: liga, LP, si era Retador, partidas,
 victorias y mejor liga; sale en el perfil como "Temporadas pasadas") y hace un **reinicio
 suave**, como el LoL: la habilidad `mu` se queda en la mitad del camino a 25 y la duda
 `sigma` vuelve a ser al menos 5, y cada cuenta vuelve a jugar sus 5 partidas de
@@ -341,14 +346,14 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1229 tests (más 1 que se salta a propósito):
+1238 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (97): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
   el anuncio en la red.
 - `juego\tests\` (708): las reglas de color, el tablero y los mapas, la validación de
   jugadas, los puntos, y la paridad con las reglas de la app (320 tableros).
-- `clasificacion\tests\` (78): una partida jugada por la API queda guardada una sola vez con
+- `clasificacion\tests\` (85): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
   si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
   jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón, Maestro y Retador);
@@ -359,7 +364,7 @@ opcional: la app de Android no lo necesita.
   perfil con las pasadas, Retador que no juega hace dos semanas y el comando); y las partidas
   anuladas (cuándo se anula, que quien se va pierde y quien se queda no cambia, y
   `limpiar_pruebas`).
-- `salas\tests\` (347): el lobby, la preparación, las rondas, las desconexiones, los puntos
+- `salas\tests\` (349): el lobby, la preparación, las rondas, las desconexiones, los puntos
   y los puestos, la meta, la privacidad y lo que se ve del tablero de los demás, la API HTTP, y partidas enteras simuladas de 2 a 6 jugadores
   en los 4 mapas, con jugadores que se rinden a la mitad (antes o justo después de anotar).
   En cada ronda de esas partidas se revisa, desde la vista de cada jugador: que de los demás
