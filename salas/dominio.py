@@ -398,6 +398,37 @@ class Salas:
             actual = self._sala_activa_de(usuario, self._reloj())
             return actual.codigo if actual else None
 
+    def lobby_de(self, usuario: str) -> str | None:
+        """El código de la sala con código en cuyo lobby está [usuario] ahora (a la que se puede
+        invitar a alguien), si está en una."""
+        with self._cerrojo:
+            actual = self._sala_activa_de(usuario, self._reloj())
+            if actual is not None and actual.estado == ESPERANDO and not actual.emparejada:
+                return actual.codigo
+            return None
+
+    def estado_de(self, usuarios) -> dict[str, str]:
+        """Qué hace cada uno de [usuarios] ahora, en una sola pasada: `jugando` (en el reparto
+        o la partida), `en_sala` (en el lobby de una sala) o `buscando` (en la cola). Quien no está
+        en nada no aparece. Solo para mostrárselo a sus amigos."""
+        pedidos = set(usuarios)
+        with self._cerrojo:
+            ahora = self._reloj()
+            hace = {}
+            for sala in list(self._salas.values()):
+                if not pedidos.intersection(sala.jugadores):
+                    continue
+                self._actualizar(sala, ahora)
+                if sala.estado == TERMINADA:
+                    continue
+                for usuario, jugador in sala.jugadores.items():
+                    if usuario in pedidos and jugador.estado == ACTIVO:
+                        hace[usuario] = 'en_sala' if sala.estado == ESPERANDO else 'jugando'
+            for usuario in pedidos:
+                if usuario not in hace and self.cola.esta_buscando(usuario):
+                    hace[usuario] = 'buscando'
+            return hace
+
     # ---------------------------------------------------------------- el tiempo
 
     def _actualizar(self, sala: Sala, ahora: float) -> None:

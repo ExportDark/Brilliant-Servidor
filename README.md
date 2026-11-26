@@ -188,6 +188,36 @@ la cola). Vive dentro de `Salas` (`salas.cola`).
 | `POST /cola/rechazar/` | La rechaza: sale de la cola |
 | `POST /cola/salir/` | Deja de buscar (con una partida encontrada, cuenta como rechazarla) |
 
+### Los amigos (`amigos/`, 2026-11-26)
+
+Agregar amigos por su nombre de usuario, verlos con su rango y qué hacen, e invitarlos a tu sala.
+
+- **Las reglas:** una sola fila (`Amistad`) por par de cuentas, en cualquier sentido. El nombre se
+  busca **exacto**, sin distinguir mayúsculas: no hay búsqueda ni listado de cuentas. No puedes
+  agregarte a ti mismo; si el otro ya te había pedido, quedan como amigos en el acto; hasta 100
+  amigos y 20 solicitudes sin respuesta. **Las solicitudes tienen un límite de 30 por hora** (cuenta
+  también las que fallan: así no se pueden adivinar nombres a lo bruto). Borrar una cuenta borra sus
+  amistades.
+- **Qué hace cada amigo** (solo lo ven sus amigos): `jugando` (en el reparto o la partida) o
+  `en_sala` (en un lobby) o `buscando` (en la cola), que salen de `Salas.estado_de`; si no,
+  `en_linea` (usó su sesión hace menos de 3 minutos: con `AUTO_REFRESH`, el vencimiento del token
+  se corre cada vez que se usa) o `desconectado`.
+- **Las invitaciones** viven en memoria (`amigos/invitaciones.py`) y duran 2 minutos. Solo invita
+  quien está en el **lobby de una sala con código** (no en una de la cola, ni en una que ya
+  empezó), solo a un amigo, y solo vale mientras esa sala siga abierta.
+
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /amigos/` | `amigos` (`usuario`, `estado`, `rango`; los que juegan primero), `recibidas` y `enviadas` |
+| `POST /amigos/solicitudes/` `{usuario}` | Manda la solicitud. Errores: `jugador_no_encontrado`, `a_ti_mismo`, `ya_son_amigos`, `ya_enviada`, `demasiados_amigos`, `demasiadas_solicitudes` |
+| `POST /amigos/solicitudes/<u>/aceptar/` · `rechazar/` | Acepta o rechaza la solicitud de `<u>` (404 `sin_solicitud`) |
+| `DELETE /amigos/quitar/<u>/` | Quita al amigo, o cancela la solicitud que le mandaste |
+| `POST /amigos/<u>/invitar/` `{codigo}` | Lo invita a tu sala (204). Errores: `no_son_amigos`, `no_estas_en_esa_sala` |
+| `GET /amigos/avisos/` | `{invitaciones: [{de, codigo}], solicitudes: n}`: lo que la app pregunta cada pocos segundos |
+| `DELETE /amigos/invitaciones/<u>/` | Rechaza la invitación de `<u>` |
+
+Todas devuelven la lista actualizada (menos invitar y rechazar la invitación, que dan 204).
+
 ### La clasificación (`clasificacion/`, 2026-11-24)
 
 Lo que el servidor recuerda de las partidas, para el ELO y la clasificación. Solo cuentan
@@ -346,14 +376,14 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1238 tests (más 1 que se salta a propósito):
+1276 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (97): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
   el anuncio en la red.
 - `juego\tests\` (708): las reglas de color, el tablero y los mapas, la validación de
   jugadas, los puntos, y la paridad con las reglas de la app (320 tableros).
-- `clasificacion\tests\` (85): una partida jugada por la API queda guardada una sola vez con
+- `amigos\tests\` (38): las solicitudes (aceptar, rechazar, quitar, las dos a la vez, cada error, los\n  topes y el límite por hora), el estado de cada amigo (en línea, desconectado, buscando, en la sala,\n  jugando) y que solo lo ven sus amigos, y las invitaciones (solo a un amigo, solo desde el lobby de\n  una sala con código, que vencen o se cierran con la sala).\n- `clasificacion\tests\` (85): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
   si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
   jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón, Maestro y Retador);

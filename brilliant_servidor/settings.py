@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'cuentas',
     'salas',
     'clasificacion',
+    'amigos',
 ]
 
 MIDDLEWARE = [
@@ -106,6 +107,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'entrar': '5/min',
         'registro': '10/hour',
+        # Solicitudes de amistad: sin esto se podrían adivinar nombres de usuario a lo bruto.
+        'amigos': '30/hour',
     },
 }
 
