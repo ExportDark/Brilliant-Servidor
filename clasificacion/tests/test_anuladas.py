@@ -113,9 +113,14 @@ def test_limpiar_pruebas_borra_lo_de_las_cuentas_prueba_y_deja_lo_demas(capsys):
         (Participante('ana', 1, 3, 1, 'activo'), Participante('beto', 2, 1, 0, 'activo')), 5,
     ))
 
+    from amigos.models import Amistad
+    Amistad.objects.create(de=cuenta('prueba_sala_ana'), para=cuenta('ana'))
+    Amistad.objects.create(de=cuenta('ana'), para=cuenta('beto'))
+
     call_command('limpiar_pruebas')
 
     assert 'Se borraron' in capsys.readouterr().out
     assert not Clasificacion.objects.filter(usuario__username__startswith='prueba_').exists()
     assert list(PartidaClasificatoria.objects.values_list('codigo', flat=True)) == ['REAL']
     assert Clasificacion.objects.filter(usuario__username='ana').exists()
+    assert [(a.de.username, a.para.username) for a in Amistad.objects.all()] == [('ana', 'beto')]

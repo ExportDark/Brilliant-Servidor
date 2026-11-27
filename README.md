@@ -275,7 +275,7 @@ Maestro; Retador son los 3 de Maestro con más LP, con 100 o más, y se calcula 
   LP por inactividad; en su lugar, **Retador pide haber jugado en los últimos 14 días**.
 
 **Limpiar las cuentas de prueba:** `manage.py limpiar_pruebas` borra el rating, las partidas
-y las temporadas de las cuentas `prueba_*` (las que usan las pruebas contra el servidor de
+las temporadas y las amistades de las cuentas `prueba_*` (las que usan las pruebas contra el servidor de
 verdad), sin tocar las cuentas ni a nadie más.
 
 **Las temporadas** (`temporadas.py`, 2026-11-25). Las cierra a mano quien administra el
