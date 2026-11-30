@@ -9,16 +9,19 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from . import ligas, tabla
-from .models import Clasificacion, Participacion
+from .models import Clasificacion, PartidaClasificatoria, Participacion
 from .presentacion import (
+    detalle_json,
     estadisticas_json,
     fila_de_tabla,
     historial_de,
     participacion_json,
+    participantes_de,
     rango_json,
     retadores_de_hoy,
     temporada_json,
     temporadas_pasadas_de,
+    total_de_partidas,
 )
 
 MAXIMO_EN_LA_TABLA = 200
@@ -183,4 +186,32 @@ class Partida(APIView):
         )
         if participacion is None:
             return _no_encontrado('partida_no_encontrada', 'Esa partida todavía no está registrada.')
-        return Response(participacion_json(participacion))
+        return Response({**participacion_json(participacion), 'participantes': participantes_de(participacion.partida)})
+
+
+class PartidasDeUnJugador(APIView):
+    def get(self, request, usuario):
+        """El historial de un jugador por páginas (las más nuevas primero)."""
+        cuenta_de_usuario = get_user_model().objects.filter(username__iexact=usuario).first()
+        if cuenta_de_usuario is None:
+            return _no_encontrado('jugador_no_encontrado', 'No hay ningún jugador con ese nombre.')
+        try:
+            desde = _entero(request.query_params, 'desde', 0, 0)
+            cuantos = _entero(request.query_params, 'cuantos', 20, 1, MAXIMO_EN_LA_TABLA)
+        except _ConsultaInvalida as error:
+            return Response({'codigo': 'consulta_invalida', 'detail': str(error)}, status=400)
+        return Response({
+            'total': total_de_partidas(cuenta_de_usuario),
+            'desde': desde,
+            'partidas': historial_de(cuenta_de_usuario, cuantos, desde),
+        })
+
+
+class Detalle(APIView):
+    def get(self, request, identificador):
+        """Una partida guardada con todos los que la jugaron. Cualquiera con sesión puede verla:
+        el historial de cada jugador ya es público."""
+        partida = PartidaClasificatoria.objects.filter(pk=identificador).select_related('temporada').first()
+        if partida is None:
+            return _no_encontrado('partida_no_encontrada', 'No existe esa partida.')
+        return Response(detalle_json(partida))

@@ -6,7 +6,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from . import ligas
-from .models import Clasificacion, Participacion, TemporadaJugada
+from .models import Clasificacion, PartidaClasificatoria, Participacion, TemporadaJugada
 from .temporadas import temporada_actual
 
 # Para ser Retador hay que haber jugado en estos días: nadie se queda con el título sin jugar.
@@ -115,6 +115,7 @@ def fila_de_tabla(puesto: int, cuenta: Clasificacion, retadores: set[int]) -> di
 def participacion_json(participacion: Participacion) -> dict:
     partida = participacion.partida
     return {
+        'id': partida.id,
         'codigo': partida.codigo,
         'terminada': partida.terminada.isoformat(),
         'nivel': partida.nivel,
@@ -132,9 +133,52 @@ def participacion_json(participacion: Participacion) -> dict:
     }
 
 
-def historial_de(usuario, cuantas: int = 20) -> list[dict]:
-    """Las últimas partidas de [usuario], las más nuevas primero."""
+def historial_de(usuario, cuantas: int = 20, desde: int = 0) -> list[dict]:
+    """Las partidas de [usuario] de la [desde] en adelante, las más nuevas primero."""
     participaciones = (
-        Participacion.objects.filter(usuario=usuario).select_related('partida').order_by('-partida__terminada', '-id')[:cuantas]
+        Participacion.objects.filter(usuario=usuario)
+        .select_related('partida')
+        .order_by('-partida__terminada', '-id')[desde:desde + cuantas]
     )
     return [participacion_json(p) for p in participaciones]
+
+
+def total_de_partidas(usuario) -> int:
+    return Participacion.objects.filter(usuario=usuario).count()
+
+
+def participante_json(participacion: Participacion) -> dict:
+    """Uno de los que jugaron una partida, para el detalle. Si su cuenta se borró, `usuario` es
+    nulo (el nombre no se muestra). Nunca sale el rating oculto ni los tableros."""
+    return {
+        'usuario': participacion.usuario.get_username() if participacion.usuario else None,
+        'puesto': participacion.puesto,
+        'puntos': participacion.puntos,
+        'primeros': participacion.primeros,
+        'estado': participacion.estado,
+        'cambio': participacion.cambio,
+        'proteccion': participacion.proteccion or None,
+        'movimiento': participacion.movimiento or None,
+        'rango_antes': _rango_de_codigo(participacion.rango_antes, participacion.lp_antes),
+        'rango_despues': _rango_de_codigo(participacion.rango_despues, participacion.lp_despues),
+    }
+
+
+def participantes_de(partida: PartidaClasificatoria) -> list[dict]:
+    participaciones = partida.participaciones.select_related('usuario').order_by('puesto', 'id')
+    return [participante_json(p) for p in participaciones]
+
+
+def detalle_json(partida: PartidaClasificatoria) -> dict:
+    """Una partida guardada, con todos los que la jugaron."""
+    return {
+        'id': partida.id,
+        'codigo': partida.codigo,
+        'terminada': partida.terminada.isoformat(),
+        'nivel': partida.nivel,
+        'jugadores': partida.jugadores,
+        'motivo': partida.motivo,
+        'anulada': partida.anulada,
+        'temporada': partida.temporada.numero if partida.temporada else None,
+        'participantes': participantes_de(partida),
+    }
