@@ -24,9 +24,12 @@ def guardar(resumen: ResumenDePartida) -> PartidaClasificatoria:
         u.get_username(): u
         for u in get_user_model().objects.filter(username__in=[p.usuario for p in resumen.participantes])
     }
+    # Antes de la transacción: si la temporada venció, se cierra (y se reinician los rangos) ya, y
+    # esta partida cuenta en la nueva, como la primera de clasificación de quien la juega.
+    temporada = temporada_actual()
     with transaction.atomic():
         partida = PartidaClasificatoria.objects.create(
-            temporada=temporada_actual(),
+            temporada=temporada,
             codigo=resumen.codigo,
             nivel=resumen.nivel,
             jugadores=len(resumen.participantes),

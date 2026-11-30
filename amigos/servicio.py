@@ -11,6 +11,7 @@ from knox.settings import knox_settings
 
 from clasificacion.models import Clasificacion
 from clasificacion.presentacion import rango_json, retadores_de_hoy
+from clasificacion.temporadas import temporada_actual
 
 from .models import Amistad
 
@@ -117,6 +118,7 @@ def en_linea(ids) -> set[int]:
 def lista_de(cuenta, estado_de_salas) -> dict:
     """Las tres listas de [cuenta]: sus amigos (con su rango y qué hacen), las solicitudes que le
     llegaron y las que mandó. [estado_de_salas] dice quiénes juegan, están en una sala o buscan."""
+    temporada_actual()  # si venció una temporada, se cierra antes de mostrar los rangos
     amistades = list(Amistad.objects.filter(Q(de=cuenta) | Q(para=cuenta)).select_related('de', 'para'))
     amigos = [(a.para if a.de_id == cuenta.pk else a.de) for a in amistades if a.aceptada]
     nombres = [u.get_username() for u in amigos]

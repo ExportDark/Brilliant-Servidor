@@ -26,7 +26,11 @@ def retadores_de_hoy() -> set[int]:
 
 def temporada_json() -> dict:
     actual = temporada_actual()
-    return {'numero': actual.numero, 'empezo': actual.empezo.isoformat()}
+    return {
+        'numero': actual.numero,
+        'empezo': actual.empezo.isoformat(),
+        'termina': actual.termina_el.isoformat() if actual.termina_el else None,
+    }
 
 
 def temporada_pasada_json(foto: TemporadaJugada) -> dict:

@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from clasificacion import ligas
 from clasificacion.models import Clasificacion
+from clasificacion.temporadas import temporada_actual
 
 from .views import _registro, _VistaDeSala
 
@@ -25,6 +26,8 @@ class Cola(_VistaDeSala):
 
     def post(self, request):
         """Se pone a buscar partida."""
+        # Si la temporada venció, se cierra antes de leer el MMR: tiene que ser el ya reiniciado.
+        temporada_actual()
         return Response(_registro().cola.entrar(request.user.get_username(), _mmr_de(request.user)))
 
 

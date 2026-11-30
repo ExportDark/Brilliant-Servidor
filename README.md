@@ -281,15 +281,31 @@ Maestro; Retador son los 3 de Maestro con más LP, con 100 o más, y se calcula 
 las temporadas y las amistades de las cuentas `prueba_*` (las que usan las pruebas contra el servidor de
 verdad), sin tocar las cuentas ni a nadie más.
 
-**Las temporadas** (`temporadas.py`, 2026-11-25). Las cierra a mano quien administra el
-servidor, con el servidor encendido o apagado:
+**Las temporadas** (`temporadas.py`, 2026-11-25; con fecha de fin desde 2026-11-30). Quien
+administra el servidor las cierra a mano, o les pone una **fecha de fin** y se cierran solas:
 
 ```bat
-.venv\Scripts\python.exe manage.py nueva_temporada
+.venv\Scripts\python.exe manage.py nueva_temporada                    rem la cierra ahora
+.venv\Scripts\python.exe manage.py nueva_temporada --termina 2027-03-31   rem ...y le pone fecha a la que empieza
+.venv\Scripts\python.exe manage.py fin_de_temporada                   rem dice cuándo termina la actual
+.venv\Scripts\python.exe manage.py fin_de_temporada 2027-01-31        rem pone o cambia la fecha (fin de ese día)
+.venv\Scripts\python.exe manage.py fin_de_temporada --sin-fecha       rem la deja abierta
 ```
 
+- **La fecha** es `AAAA-MM-DD` (el final de ese día, a la hora de la máquina donde se corre el
+  comando), `AAAA-MM-DDTHH:MM` o con zona; el servidor la guarda en UTC y no acepta fechas
+  pasadas. La temporada nueva **empieza sin fecha**, hasta que se le ponga una.
+- **Se cierra sola, sin programar nada:** la primera petición después de la fecha (la tabla,
+  mi rango, una partida que se guarda, buscar partida o la lista de amigos) cierra la temporada
+  con un `UPDATE` condicional bajo un cerrojo, así solo cierra una aunque lleguen varias a la
+  vez. `termino` y el `empezo` de la siguiente son **la fecha planeada**, no la hora de esa
+  petición.
+- **Una partida que termina después de la fecha** cuenta en la temporada nueva, como la
+  primera de clasificación de quien la juega (los rangos ya se reiniciaron).
+- `temporada.termina` sale en todas las respuestas que traen la temporada.
+
 Guarda cómo quedó cada cuenta **que jugó en esa temporada** (`TemporadaJugada`: liga, LP, si era Retador, partidas,
-victorias y mejor liga; sale en el perfil como "Temporadas pasadas") y hace un **reinicio
+victorias, mejor liga y el **puesto final**; sale en el perfil como "Temporadas pasadas") y hace un **reinicio
 suave**, como el LoL: la habilidad `mu` se queda en la mitad del camino a 25 y la duda
 `sigma` vuelve a ser al menos 5, y cada cuenta vuelve a jugar sus 5 partidas de
 clasificación (0 LP, sin colchón, partidas y victorias de la temporada en 0). Cada partida
@@ -381,7 +397,7 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1311 tests (más 1 que se salta a propósito):
+1327 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (97): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
@@ -392,7 +408,7 @@ opcional: la app de Android no lo necesita.
   topes y el límite por hora), el estado de cada amigo (en línea, desconectado, buscando, en la sala,
   jugando) y que solo lo ven sus amigos, y las invitaciones (solo a un amigo, solo desde el lobby de
   una sala con código, que vencen o se cierran con la sala).
-- `clasificacion\tests\` (119): una partida jugada por la API queda guardada una sola vez con
+- `clasificacion\tests\` (135): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
   si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
   jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón y el cambio que de verdad se aplicó,
@@ -402,6 +418,8 @@ opcional: la app de Android no lo necesita.
   el rating (clasificación, ganar y perder LP, quien se fue cuenta como último, cuentas
   borradas, y una simulación de 250 partidas con jugadores de habilidad fija que deja la
   tabla en el orden real); la API (la tabla, mi rango, el perfil, la partida por código); y
+  las temporadas con fecha (se cierran solas con la fecha planeada, una sola vez, la partida que cruza el cierre, la
+  cola y los amigos con el reinicio ya hecho, el puesto final, los comandos y la migración 0006);
   las temporadas (la foto de cada cuenta, el reinicio suave, el historial que se conserva, el
   perfil con las pasadas, Retador que no juega hace dos semanas y el comando); y las partidas
   anuladas (cuándo se anula, que quien se va pierde y quien se queda no cambia, y

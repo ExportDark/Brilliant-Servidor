@@ -23,6 +23,7 @@ from .presentacion import (
     temporadas_pasadas_de,
     total_de_partidas,
 )
+from .temporadas import temporada_actual
 
 MAXIMO_EN_LA_TABLA = 200
 # Lo más largo que puede ser el texto de una búsqueda por nombre.
@@ -63,6 +64,7 @@ class Tabla(APIView):
         return []
 
     def get(self, request):
+        temporada_actual()  # si venció la temporada, se cierra antes de leer la tabla
         parametros = request.query_params
         try:
             desde = _entero(parametros, 'desde', 0, 0)
@@ -138,6 +140,7 @@ def _mi_puesto(usuario, retadores: set[int]) -> dict:
 
 class Yo(APIView):
     def get(self, request):
+        temporada_actual()
         retadores = retadores_de_hoy()
         cuenta = Clasificacion.objects.filter(usuario=request.user).select_related('usuario').first()
         return Response(
@@ -159,6 +162,7 @@ class Perfil(APIView):
         cuenta_de_usuario = get_user_model().objects.filter(username__iexact=usuario).first()
         if cuenta_de_usuario is None:
             return _no_encontrado('jugador_no_encontrado', 'No hay ningún jugador con ese nombre.')
+        temporada_actual()
         cuenta = Clasificacion.objects.filter(usuario=cuenta_de_usuario).first()
         mejor = None
         if cuenta and cuenta.jugadas_de_clasificacion >= ligas.PARTIDAS_DE_CLASIFICACION:

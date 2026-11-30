@@ -9,12 +9,15 @@ from django.db import models
 
 
 class Temporada(models.Model):
-    """Un periodo de la clasificación. La cierra a mano quien administra el servidor
-    (`manage.py nueva_temporada`): se guarda cómo quedó cada cuenta y los rangos se reinician
-    a medias. La actual es la que no tiene `termino`."""
+    """Un periodo de la clasificación. Se cierra a mano (`manage.py nueva_temporada`) o sola, en
+    la primera petición después de `termina_el` (que se pone con `manage.py fin_de_temporada`):
+    se guarda cómo quedó cada cuenta y los rangos se reinician a medias. La actual es la que no
+    tiene `termino`. Sin `termina_el`, la temporada sigue abierta hasta que alguien la cierre."""
 
     numero = models.PositiveIntegerField(unique=True)
     empezo = models.DateTimeField()
+    # Cuándo termina, si se puso una fecha.
+    termina_el = models.DateTimeField(null=True, blank=True)
     termino = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -101,6 +104,8 @@ class TemporadaJugada(models.Model):
     partidas = models.PositiveIntegerField()
     victorias = models.PositiveIntegerField()
     mejor_indice = models.PositiveSmallIntegerField()
+    # El puesto con que terminó la temporada (solo si se clasificó).
+    puesto_final = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ['-temporada__numero']
