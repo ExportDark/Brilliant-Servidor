@@ -157,6 +157,12 @@ class Cambio:
     colchon: int
     # 'sube', 'baja' o None.
     movimiento: str | None
+    # Cuántos LP se movieron de verdad. Es lo que se le muestra al jugador: puede ser menos
+    # que lo que le tocaba si lo frenó el colchón o el suelo (Bronce V), o si subió o bajó de
+    # división (entonces es lo que le tocaba).
+    aplicado: int = 0
+    # Qué lo frenó: 'colchon' (acaba de subir), 'suelo' (Bronce V) o None.
+    proteccion: str | None = None
 
 
 def aplicar(rango: Rango, colchon: int, delta: int) -> Cambio:
@@ -166,12 +172,14 @@ def aplicar(rango: Rango, colchon: int, delta: int) -> Cambio:
     indice = rango.indice
     if lp >= LP_PARA_SUBIR and indice < INDICE_DE_MAESTRO:
         indice += 1
-        return Cambio(Rango(indice, lp - LP_PARA_SUBIR), PARTIDAS_DE_COLCHON, 'sube')
+        return Cambio(Rango(indice, lp - LP_PARA_SUBIR), PARTIDAS_DE_COLCHON, 'sube', delta)
     if lp < 0:
         if colchon > 0 or indice == 0:
-            return Cambio(Rango(indice, 0), max(0, colchon - 1), None)
-        return Cambio(Rango(indice - 1, LP_AL_BAJAR), 0, 'baja')
-    return Cambio(Rango(indice, lp), max(0, colchon - 1), None)
+            # Se queda en 0: lo que perdió de verdad es lo que tenía.
+            proteccion = 'suelo' if indice == 0 else 'colchon'
+            return Cambio(Rango(indice, 0), max(0, colchon - 1), None, -rango.lp, proteccion)
+        return Cambio(Rango(indice - 1, LP_AL_BAJAR), 0, 'baja', delta)
+    return Cambio(Rango(indice, lp), max(0, colchon - 1), None, delta)
 
 
 def retadores(maestros: list[tuple[int, int]]) -> set[int]:

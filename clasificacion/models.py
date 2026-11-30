@@ -55,7 +55,12 @@ class Participacion(models.Model):
     lp_antes = models.IntegerField(null=True)
     rango_despues = models.CharField(max_length=32, blank=True, default='')
     lp_despues = models.IntegerField(null=True)
+    # Cuántos LP se movieron de verdad (con el colchón o el suelo, menos que lo que tocaba).
     cambio = models.IntegerField(null=True)
+    # Qué frenó la pérdida: 'colchon', 'suelo' o vacío.
+    proteccion = models.CharField(max_length=8, blank=True, default='')
+    # 'sube', 'baja' o vacío.
+    movimiento = models.CharField(max_length=4, blank=True, default='')
 
     class Meta:
         ordering = ['puesto', 'id']

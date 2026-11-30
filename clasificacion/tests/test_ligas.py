@@ -155,3 +155,32 @@ def test_retadores_son_los_3_de_maestro_con_mas_lp_y_solo_si_llegaron_a_100():
     assert ligas.retadores([(1, 99), (2, 40)]) == set()
     assert ligas.retadores([(1, 100)]) == {1}
     assert ligas.retadores([]) == set()
+
+
+def test_el_cambio_aplicado_es_el_de_la_partida_si_nada_lo_frena():
+    assert aplicar(Rango(7, 40), 0, 20).aplicado == 20
+    assert aplicar(Rango(7, 40), 0, -12).aplicado == -12
+    assert aplicar(Rango(7, 90), 0, 18).aplicado == 18, 'al subir, lo que tocaba'
+    assert aplicar(Rango(7, 10), 0, -18).aplicado == -18, 'al bajar, lo que tocaba'
+    assert aplicar(Rango(7, 40), 0, 20).proteccion is None
+
+
+def test_con_el_colchon_solo_se_pierde_lo_que_se_tenia():
+    cambio = aplicar(Rango(8, 5), 2, -12)
+
+    assert cambio.rango == Rango(8, 0)
+    assert cambio.aplicado == -5
+    assert cambio.proteccion == 'colchon'
+
+
+def test_en_bronce_v_solo_se_pierde_lo_que_se_tenia():
+    cambio = aplicar(Rango(0, 5), 0, -20)
+    assert (cambio.aplicado, cambio.proteccion) == (-5, 'suelo')
+
+    en_cero = aplicar(Rango(0, 0), 0, -12)
+    assert (en_cero.aplicado, en_cero.proteccion) == (0, 'suelo')
+
+
+def test_con_el_colchon_y_0_lp_no_se_pierde_nada():
+    cambio = aplicar(Rango(8, 0), 1, -12)
+    assert (cambio.aplicado, cambio.proteccion) == (0, 'colchon')

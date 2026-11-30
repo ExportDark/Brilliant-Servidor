@@ -274,3 +274,37 @@ def test_si_se_borra_la_cuenta_del_primero_el_siguiente_pasa_a_ser_el_primero_y_
     )))
 
     assert (_de('ana').victorias, _de('beto').victorias) == (1, 0)
+
+
+def test_con_el_colchon_el_cambio_guardado_es_lo_que_de_verdad_se_perdio():
+    clasificada('ana', 7, 5, colchon=2)
+    clasificada('beto', 7, 40)
+
+    partida(('beto', 1), ('ana', 2))
+
+    ana = Participacion.objects.get(nombre='ana')
+    assert ana.lp_antes == 5 and ana.lp_despues == 0
+    assert ana.cambio == -5, 'no los 12 o 20 que le tocaban'
+    assert (ana.proteccion, ana.movimiento) == ('colchon', '')
+
+
+def test_en_bronce_v_el_cambio_guardado_es_lo_que_de_verdad_se_perdio():
+    clasificada('ana', 0, 4)
+    clasificada('beto', 0, 40)
+
+    partida(('beto', 1), ('ana', 2))
+
+    ana = Participacion.objects.get(nombre='ana')
+    assert (ana.cambio, ana.proteccion) == (-4, 'suelo')
+
+
+def test_la_participacion_anota_si_subio_o_bajo_de_division():
+    clasificada('ana', 7, 95, colchon=0)
+    clasificada('beto', 7, 2, colchon=0)
+
+    partida(('ana', 1), ('beto', 2))
+
+    ana = Participacion.objects.get(nombre='ana')
+    beto = Participacion.objects.get(nombre='beto')
+    assert (ana.movimiento, ana.proteccion) == ('sube', '')
+    assert (beto.movimiento, beto.proteccion) == ('baja', '')

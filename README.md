@@ -271,7 +271,10 @@ Maestro; Retador son los 3 de Maestro con más LP, con 100 o más, y se calcula 
   cambio 0 y `anulada` en la partida. Así nadie le regala LP a otro rindiéndose al empezar.
 - **Subir:** con 100 LP, a la división siguiente con los LP que sobran (de Diamante I a
   Maestro). **Bajar:** con menos de 0, a la anterior con 75 LP; después de subir hay 3
-  partidas de colchón en que se queda en 0. En Bronce V no se baja más. No hay pérdida de
+  partidas de colchón en que se queda en 0. En Bronce V no se baja más. **El `cambio` que se guarda
+  (y que ve el jugador) es lo que de verdad se movió**: con el colchón o en Bronce V solo se
+  pierden los LP que se tenían, y la participación anota la `proteccion` (`colchon` o `suelo`) y
+  el `movimiento` (`sube` o `baja`). No hay pérdida de
   LP por inactividad; en su lugar, **Retador pide haber jugado en los últimos 14 días**.
 
 **Limpiar las cuentas de prueba:** `manage.py limpiar_pruebas` borra el rating, las partidas
@@ -300,7 +303,7 @@ guarda la temporada en que se jugó; la migración crea la Temporada 1 con todo 
 | `GET clasificacion/` | `temporada`, `jugadores`: los clasificados, del rango más alto al más bajo (`puesto`, `usuario`, `rango`, `partidas`, `victorias`, `porcentaje_de_victorias`; hasta 200), `en_clasificacion`: cuántos siguen en sus 5 partidas, y `clasificandose`: quiénes son y cuántas llevan |
 | `GET clasificacion/yo/` | La `temporada`, mi rango y mis estadísticas |
 | `GET clasificacion/jugadores/<usuario>/` | El perfil de un jugador: `rango`, `mejor_liga`, estadísticas y `partidas_recientes` (las últimas 20, con el puesto, los puntos, el cambio de LP y el rango antes y después) y `temporadas_pasadas`. 404 `jugador_no_encontrado` |
-| `GET clasificacion/partidas/<código>/` | Cómo me fue en esa partida: el puesto, el `cambio` de LP y el `rango_antes` y `rango_despues`. 404 `partida_no_encontrada` si todavía no se guardó |
+| `GET clasificacion/partidas/<código>/` | Cómo me fue en esa partida: el puesto, el `cambio` de LP (el que se aplicó), la `proteccion`, el `movimiento` y el `rango_antes` y `rango_despues`. 404 `partida_no_encontrada` si todavía no se guardó |
 
 El `rango` es `{clasificado, jugadas_de_clasificacion, de_clasificacion, liga, division,
 lp, nombre}`: `liga` es `bronce`, `plata`, `oro`, `platino`, `diamante`, `maestro` o
@@ -376,17 +379,22 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1276 tests (más 1 que se salta a propósito):
+1285 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (97): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
   el anuncio en la red.
 - `juego\tests\` (708): las reglas de color, el tablero y los mapas, la validación de
   jugadas, los puntos, y la paridad con las reglas de la app (320 tableros).
-- `amigos\tests\` (38): las solicitudes (aceptar, rechazar, quitar, las dos a la vez, cada error, los\n  topes y el límite por hora), el estado de cada amigo (en línea, desconectado, buscando, en la sala,\n  jugando) y que solo lo ven sus amigos, y las invitaciones (solo a un amigo, solo desde el lobby de\n  una sala con código, que vencen o se cierran con la sala).\n- `clasificacion\tests\` (85): una partida jugada por la API queda guardada una sola vez con
+- `amigos\tests\` (38): las solicitudes (aceptar, rechazar, quitar, las dos a la vez, cada error, los
+  topes y el límite por hora), el estado de cada amigo (en línea, desconectado, buscando, en la sala,
+  jugando) y que solo lo ven sus amigos, y las invitaciones (solo a un amigo, solo desde el lobby de
+  una sala con código, que vencen o se cierran con la sala).
+- `clasificacion\tests\` (93): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
   si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
-  jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón, Maestro y Retador);
+  jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón y el cambio que de verdad se aplicó,
+  Maestro y Retador); la migración 0005, que corrige el historial;
   el rating (clasificación, ganar y perder LP, quien se fue cuenta como último, cuentas
   borradas, y una simulación de 250 partidas con jugadores de habilidad fija que deja la
   tabla en el orden real); la API (la tabla, mi rango, el perfil, la partida por código); y

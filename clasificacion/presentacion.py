@@ -125,6 +125,8 @@ def participacion_json(participacion: Participacion) -> dict:
         'puntos': participacion.puntos,
         'estado': participacion.estado,
         'cambio': participacion.cambio,
+        'proteccion': participacion.proteccion or None,
+        'movimiento': participacion.movimiento or None,
         'rango_antes': _rango_de_codigo(participacion.rango_antes, participacion.lp_antes),
         'rango_despues': _rango_de_codigo(participacion.rango_despues, participacion.lp_despues),
     }

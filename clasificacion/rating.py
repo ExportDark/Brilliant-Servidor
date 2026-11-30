@@ -95,7 +95,9 @@ def _actualizar(
         cuenta.indice_de_liga, cuenta.lp, cuenta.colchon = cambio.rango.indice, cambio.rango.lp, cambio.colchon
         participacion.rango_antes, participacion.lp_antes = antes.codigo, antes.lp
         participacion.rango_despues, participacion.lp_despues = cambio.rango.codigo, cambio.rango.lp
-        participacion.cambio = delta
+        participacion.cambio = cambio.aplicado
+        participacion.proteccion = cambio.proteccion or ''
+        participacion.movimiento = cambio.movimiento or ''
     else:
         cuenta.jugadas_de_clasificacion += 1
         if cuenta.jugadas_de_clasificacion == ligas.PARTIDAS_DE_CLASIFICACION:
