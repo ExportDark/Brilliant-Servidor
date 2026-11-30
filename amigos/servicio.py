@@ -10,7 +10,7 @@ from knox.models import AuthToken
 from knox.settings import knox_settings
 
 from clasificacion.models import Clasificacion
-from clasificacion.presentacion import rango_json, retadores_de_hoy
+from clasificacion.presentacion import marcos_de, rango_json, retadores_de_hoy
 from clasificacion.temporadas import temporada_actual
 
 from .models import Amistad
@@ -126,6 +126,7 @@ def lista_de(cuenta, estado_de_salas) -> dict:
     conectados = en_linea([u.pk for u in amigos])
     clasificaciones = {c.usuario_id: c for c in Clasificacion.objects.filter(usuario__in=amigos)}
     retadores = retadores_de_hoy()
+    marcos = marcos_de([u.pk for u in amigos])
 
     def estado(u) -> str:
         nombre = u.get_username()
@@ -135,7 +136,12 @@ def lista_de(cuenta, estado_de_salas) -> dict:
 
     orden = {'jugando': 0, 'buscando': 1, 'en_sala': 2, 'en_linea': 3, 'desconectado': 4}
     filas = [
-        {'usuario': u.get_username(), 'estado': estado(u), 'rango': rango_json(clasificaciones.get(u.pk), retadores)}
+        {
+            'usuario': u.get_username(),
+            'estado': estado(u),
+            'rango': rango_json(clasificaciones.get(u.pk), retadores),
+            'marco': marcos.get(u.pk),
+        }
         for u in amigos
     ]
     filas.sort(key=lambda f: (orden[f['estado']], f['usuario'].lower()))

@@ -106,6 +106,8 @@ class TemporadaJugada(models.Model):
     mejor_indice = models.PositiveSmallIntegerField()
     # El puesto con que terminó la temporada (solo si se clasificó).
     puesto_final = models.PositiveIntegerField(null=True, blank=True)
+    # Si ya vio el resumen de fin de temporada (la app lo muestra una sola vez).
+    resumen_visto = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['-temporada__numero']

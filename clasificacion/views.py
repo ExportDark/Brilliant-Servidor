@@ -9,17 +9,24 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from . import ligas, tabla
-from .models import Clasificacion, PartidaClasificatoria, Participacion
+from .models import Clasificacion, PartidaClasificatoria, Participacion, Temporada, TemporadaJugada
 from .presentacion import (
     detalle_json,
     estadisticas_json,
     fila_de_tabla,
     historial_de,
+    insignias_de,
+    marcos_de,
     participacion_json,
     participantes_de,
+    resumen_pendiente_de,
     rango_json,
     retadores_de_hoy,
     temporada_json,
+    temporada_pasada_json,
+    clasificados_por_temporada,
+    insignia_de,
+    _rango_de_foto,
     temporadas_pasadas_de,
     total_de_partidas,
 )
@@ -78,6 +85,7 @@ class Tabla(APIView):
         con_clasificandose = parametros.get('con_clasificandose') == '1'
 
         retadores = retadores_de_hoy()
+        marcos = marcos_de()
         total_clasificados = tabla.clasificados().count()
         total_en_clasificacion = tabla.clasificandose().count()
         filas: list[dict] = []
@@ -85,14 +93,14 @@ class Tabla(APIView):
         total = total_clasificados
         if texto:
             encontrados, placement = tabla.buscar(texto, cuantos, retadores)
-            filas = [fila_de_tabla(puesto, cuenta, retadores) for puesto, cuenta in encontrados]
+            filas = [fila_de_tabla(puesto, cuenta, retadores, marcos) for puesto, cuenta in encontrados]
             total = len(filas)
         elif liga == 'en_clasificacion':
             placement = tabla.en_clasificacion(desde, cuantos)
             total = total_en_clasificacion
         elif con_clasificandose and liga is None:
             total = total_clasificados + total_en_clasificacion
-            filas = [fila_de_tabla(p, c, retadores) for p, c in tabla.pagina(desde, cuantos, retadores)]
+            filas = [fila_de_tabla(p, c, retadores, marcos) for p, c in tabla.pagina(desde, cuantos, retadores)]
             faltan = cuantos - len(filas)
             if faltan > 0:
                 salto = max(0, desde - total_clasificados)
@@ -100,18 +108,22 @@ class Tabla(APIView):
         else:
             if liga is not None:
                 total = tabla.conteo_por_liga(retadores)[liga]
-            filas = [fila_de_tabla(p, c, retadores) for p, c in tabla.pagina(desde, cuantos, retadores, liga)]
+            filas = [fila_de_tabla(p, c, retadores, marcos) for p, c in tabla.pagina(desde, cuantos, retadores, liga)]
 
         en_la_misma_lista = con_clasificandose and not texto and liga is None
         if en_la_misma_lista or liga == 'en_clasificacion':
-            filas += [fila_de_tabla(None, c, retadores) for c in placement]
+            filas += [fila_de_tabla(None, c, retadores, marcos) for c in placement]
             placement = []
         aparte = []
         if not con_clasificandose and liga is None or texto:
             if not texto:
                 placement = tabla.en_clasificacion(0, MAXIMO_EN_LA_TABLA)
             aparte = [
-                {'usuario': c.usuario.get_username(), 'jugadas_de_clasificacion': c.jugadas_de_clasificacion}
+                {
+                    'usuario': c.usuario.get_username(),
+                    'jugadas_de_clasificacion': c.jugadas_de_clasificacion,
+                    'marco': marcos.get(c.usuario_id),
+                }
                 for c in placement
             ]
         return Response({
@@ -122,18 +134,18 @@ class Tabla(APIView):
             'en_clasificacion': total_en_clasificacion,
             'ligas': tabla.conteo_por_liga(retadores),
             'jugadores': filas,
-            'yo': _mi_puesto(request.user, retadores),
+            'yo': _mi_puesto(request.user, retadores, marcos),
             'clasificandose': aparte,
         })
 
 
-def _mi_puesto(usuario, retadores: set[int]) -> dict:
+def _mi_puesto(usuario, retadores: set[int], marcos: dict) -> dict:
     """Dónde estoy en la tabla, aunque no salga en la página que se pidió."""
     cuenta = Clasificacion.objects.filter(usuario=usuario).select_related('usuario').first()
     puesto = tabla.puesto_de(cuenta, retadores) if cuenta else None
     return {
         'puesto': puesto,
-        'fila': fila_de_tabla(puesto, cuenta, retadores) if puesto is not None else None,
+        'fila': fila_de_tabla(puesto, cuenta, retadores, marcos) if puesto is not None else None,
         'rango': rango_json(cuenta, retadores),
     }
 
@@ -150,6 +162,9 @@ class Yo(APIView):
                 'rango': rango_json(cuenta, retadores),
                 'puesto': tabla.puesto_de(cuenta, retadores) if cuenta else None,
                 'clasificados': tabla.clasificados().count(),
+                'marco': marcos_de([request.user.pk]).get(request.user.pk),
+                'insignias': insignias_de(request.user),
+                'resumen_pendiente': resumen_pendiente_de(request.user),
                 **estadisticas_json(cuenta),
             },
         )
@@ -172,6 +187,9 @@ class Perfil(APIView):
             'temporada': temporada_json(),
             'rango': rango_json(cuenta),
             'mejor_liga': mejor,
+            'puesto': tabla.puesto_de(cuenta, retadores_de_hoy()) if cuenta else None,
+            'marco': marcos_de([cuenta_de_usuario.pk]).get(cuenta_de_usuario.pk),
+            'insignias': insignias_de(cuenta_de_usuario),
             **estadisticas_json(cuenta),
             'partidas_recientes': historial_de(cuenta_de_usuario),
             'temporadas_pasadas': temporadas_pasadas_de(cuenta_de_usuario),
@@ -219,3 +237,75 @@ class Detalle(APIView):
         if partida is None:
             return _no_encontrado('partida_no_encontrada', 'No existe esa partida.')
         return Response(detalle_json(partida))
+
+
+class Temporadas(APIView):
+    def get(self, request):
+        """Las temporadas que ya terminaron, la más nueva primero, y cuál es la actual."""
+        cerradas = list(Temporada.objects.filter(termino__isnull=False).order_by('-numero'))
+        de = clasificados_por_temporada([t.id for t in cerradas])
+        return Response({
+            'actual': temporada_json(),
+            'temporadas': [
+                {
+                    'numero': t.numero,
+                    'empezo': t.empezo.isoformat(),
+                    'termino': t.termino.isoformat(),
+                    'clasificados': de.get(t.id, 0),
+                }
+                for t in cerradas
+            ],
+        })
+
+
+class TablaDeUnaTemporada(APIView):
+    def get(self, request, numero):
+        """La tabla final de una temporada que ya terminó, por páginas: cada cuenta con el
+        puesto con que terminó (puede haber huecos si alguna cuenta se borró)."""
+        temporada = Temporada.objects.filter(numero=numero).first()
+        if temporada is None:
+            return _no_encontrado('temporada_no_encontrada', 'No existe esa temporada.')
+        if temporada.termino is None:
+            return _no_encontrado('temporada_en_curso', 'Esa temporada todavía no termina.')
+        try:
+            desde = _entero(request.query_params, 'desde', 0, 0)
+            cuantos = _entero(request.query_params, 'cuantos', 20, 1, MAXIMO_EN_LA_TABLA)
+        except _ConsultaInvalida as error:
+            return Response({'codigo': 'consulta_invalida', 'detail': str(error)}, status=400)
+        fotos = TemporadaJugada.objects.filter(temporada=temporada, clasificado=True).select_related('usuario')
+        en_orden = fotos.order_by('puesto_final', 'usuario__username')
+
+        def fila(foto):
+            return {
+                'puesto': foto.puesto_final,
+                'usuario': foto.usuario.get_username(),
+                'rango': _rango_de_foto(foto),
+                'insignia': insignia_de(foto),
+                'partidas': foto.partidas,
+                'victorias': foto.victorias,
+                'porcentaje_de_victorias': round(100 * foto.victorias / foto.partidas) if foto.partidas else 0,
+            }
+
+        mia = fotos.filter(usuario=request.user).first()
+        return Response({
+            'temporada': {
+                'numero': temporada.numero,
+                'empezo': temporada.empezo.isoformat(),
+                'termino': temporada.termino.isoformat(),
+            },
+            'total': fotos.count(),
+            'desde': desde,
+            'jugadores': [fila(f) for f in en_orden[desde:desde + cuantos]],
+            'yo': {'puesto': mia.puesto_final, 'fila': fila(mia)} if mia else {'puesto': None, 'fila': None},
+        })
+
+
+class TemporadaVista(APIView):
+    def post(self, request, numero):
+        """Anota que ya vi el resumen de esa temporada, para que no se muestre otra vez."""
+        actualizadas = TemporadaJugada.objects.filter(usuario=request.user, temporada__numero=numero).update(
+            resumen_visto=True,
+        )
+        if actualizadas == 0:
+            return _no_encontrado('temporada_no_encontrada', 'No jugaste esa temporada.')
+        return Response(status=204)

@@ -3,10 +3,11 @@ LP. Retador no se guarda: se calcula al leer, entre los de Maestro."""
 
 from datetime import timedelta
 
+from django.db.models import Count
 from django.utils import timezone
 
 from . import ligas
-from .models import Clasificacion, PartidaClasificatoria, Participacion, TemporadaJugada
+from .models import Clasificacion, PartidaClasificatoria, Participacion, Temporada, TemporadaJugada
 from .temporadas import temporada_actual
 
 # Para ser Retador hay que haber jugado en estos días: nadie se queda con el título sin jugar.
@@ -33,27 +34,93 @@ def temporada_json() -> dict:
     }
 
 
-def temporada_pasada_json(foto: TemporadaJugada) -> dict:
-    """Cómo quedó una cuenta en una temporada que ya terminó."""
+def insignia_de(foto: TemporadaJugada) -> str | None:
+    """La liga de la insignia de una temporada: la mejor que alcanzó (o Retador), o nada si
+    no llegó a clasificarse."""
     if not foto.clasificado:
-        rango = rango_json(None)
-    elif foto.retador:
-        rango = _rango_json(ligas.Rango(foto.indice_de_liga, foto.lp), 'retador', None, 'Retador')
-    else:
-        rango = _rango_de_codigo(ligas.Rango(foto.indice_de_liga, 0).codigo, foto.lp)
+        return None
+    return 'retador' if foto.retador else ligas.Rango(foto.mejor_indice, 0).liga
+
+
+def ultima_temporada_cerrada() -> Temporada | None:
+    return Temporada.objects.filter(termino__isnull=False).order_by('-numero').first()
+
+
+def marcos_de(ids=None) -> dict[int, str]:
+    """El marco del emblema de cada cuenta: la liga de su insignia de la última temporada
+    que cerró, hasta que cierre la siguiente. Con [ids] solo de esas cuentas; sin ellas, de
+    todas (una consulta)."""
+    ultima = ultima_temporada_cerrada()
+    if ultima is None:
+        return {}
+    fotos = TemporadaJugada.objects.filter(temporada=ultima, clasificado=True)
+    if ids is not None:
+        fotos = fotos.filter(usuario_id__in=list(ids))
+    return {f.usuario_id: insignia_de(f) for f in fotos}
+
+
+def clasificados_por_temporada(ids=None) -> dict[int, int]:
+    """Cuántas cuentas se clasificaron en cada temporada ya cerrada."""
+    fotos = TemporadaJugada.objects.filter(clasificado=True)
+    if ids is not None:
+        fotos = fotos.filter(temporada_id__in=list(ids))
+    return dict(fotos.values_list('temporada_id').annotate(n=Count('id')))
+
+
+def _rango_de_foto(foto: TemporadaJugada) -> dict:
+    if not foto.clasificado:
+        return rango_json(None)
+    if foto.retador:
+        return _rango_json(ligas.Rango(foto.indice_de_liga, foto.lp), 'retador', None, 'Retador')
+    return _rango_de_codigo(ligas.Rango(foto.indice_de_liga, 0).codigo, foto.lp)
+
+
+def temporada_pasada_json(foto: TemporadaJugada, de: int | None = None) -> dict:
+    """Cómo quedó una cuenta en una temporada que ya terminó."""
     mejor = ligas.Rango(foto.mejor_indice, 0).nombre if foto.clasificado else None
     return {
         'temporada': foto.temporada.numero,
-        'rango': rango,
+        'rango': _rango_de_foto(foto),
         'mejor_liga': mejor,
         'partidas': foto.partidas,
         'victorias': foto.victorias,
+        'puesto': foto.puesto_final,
+        'de': de,
+        'insignia': insignia_de(foto),
     }
 
 
 def temporadas_pasadas_de(usuario) -> list[dict]:
-    fotos = TemporadaJugada.objects.filter(usuario=usuario).select_related('temporada')
-    return [temporada_pasada_json(f) for f in fotos]
+    fotos = list(TemporadaJugada.objects.filter(usuario=usuario).select_related('temporada'))
+    de = clasificados_por_temporada([f.temporada_id for f in fotos])
+    return [temporada_pasada_json(f, de.get(f.temporada_id, 0)) for f in fotos]
+
+
+def insignias_de(usuario) -> list[dict]:
+    """Las insignias de [usuario]: una por temporada en que se clasificó, la más nueva primero."""
+    fotos = TemporadaJugada.objects.filter(usuario=usuario, clasificado=True).select_related('temporada')
+    return [{'temporada': f.temporada.numero, 'liga': insignia_de(f)} for f in fotos]
+
+
+def resumen_pendiente_de(usuario) -> dict | None:
+    """El resumen de fin de temporada que [usuario] todavía no vio: el de la última temporada que
+    cerró, si jugó en ella. La app lo muestra una vez y avisa."""
+    ultima = ultima_temporada_cerrada()
+    if ultima is None:
+        return None
+    foto = TemporadaJugada.objects.filter(usuario=usuario, temporada=ultima, resumen_visto=False).first()
+    if foto is None or foto.partidas == 0:
+        return None
+    insignia = insignia_de(foto)
+    return {
+        'temporada': ultima.numero,
+        'rango': _rango_de_foto(foto),
+        'puesto': foto.puesto_final,
+        'de': clasificados_por_temporada([ultima.id]).get(ultima.id, 0),
+        'insignia': {'temporada': ultima.numero, 'liga': insignia} if insignia else None,
+        'partidas': foto.partidas,
+        'victorias': foto.victorias,
+    }
 
 
 def rango_json(cuenta: Clasificacion | None, retadores: set[int] | None = None) -> dict:
@@ -107,12 +174,13 @@ def estadisticas_json(cuenta: Clasificacion | None) -> dict:
     }
 
 
-def fila_de_tabla(puesto: int, cuenta: Clasificacion, retadores: set[int]) -> dict:
+def fila_de_tabla(puesto: int | None, cuenta: Clasificacion, retadores: set[int], marcos: dict | None = None) -> dict:
     return {
         'puesto': puesto,
         'usuario': cuenta.usuario.get_username(),
         'rango': rango_json(cuenta, retadores),
         **estadisticas_json(cuenta),
+        'marco': (marcos or {}).get(cuenta.usuario_id),
     }
 
 

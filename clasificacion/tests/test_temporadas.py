@@ -120,7 +120,7 @@ def test_la_tabla_lista_a_los_que_siguen_en_clasificacion_con_cuantas_llevan():
     datos = cliente_de('ana').get('/clasificacion/').data
 
     assert datos['en_clasificacion'] == 3
-    assert datos['clasificandose'][0] == {'usuario': 'ana', 'jugadas_de_clasificacion': 3}
+    assert datos['clasificandose'][0] == {'usuario': 'ana', 'jugadas_de_clasificacion': 3, 'marco': None}
     assert {c['usuario'] for c in datos['clasificandose']} == {'ana', 'beto', 'carla'}
 
 

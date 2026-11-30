@@ -208,7 +208,7 @@ Agregar amigos por su nombre de usuario, verlos con su rango y qué hacen, e inv
 
 | Método y ruta | Qué hace |
 |---|---|
-| `GET /amigos/` | `amigos` (`usuario`, `estado`, `rango`; los que juegan primero), `recibidas` y `enviadas` |
+| `GET /amigos/` | `amigos` (`usuario`, `estado`, `rango`, `marco`; los que juegan primero), `recibidas` y `enviadas` |
 | `POST /amigos/solicitudes/` `{usuario}` | Manda la solicitud. Errores: `jugador_no_encontrado`, `a_ti_mismo`, `ya_son_amigos`, `ya_enviada`, `demasiados_amigos`, `demasiadas_solicitudes` |
 | `POST /amigos/solicitudes/<u>/aceptar/` · `rechazar/` | Acepta o rechaza la solicitud de `<u>` (404 `sin_solicitud`) |
 | `DELETE /amigos/quitar/<u>/` | Quita al amigo, o cancela la solicitud que le mandaste |
@@ -321,7 +321,24 @@ guarda la temporada en que se jugó; la migración crea la Temporada 1 con todo 
 | `GET clasificacion/jugadores/<usuario>/` | El perfil de un jugador: `rango`, `mejor_liga`, estadísticas y `partidas_recientes` (las últimas 20, con el puesto, los puntos, el cambio de LP y el rango antes y después) y `temporadas_pasadas`. 404 `jugador_no_encontrado` |
 | `GET clasificacion/jugadores/<usuario>/partidas/` | El historial de un jugador **por páginas** (`desde`, `cuantos`; hasta 200): `total`, `desde` y `partidas`. Cada partida trae su `id`. 404 `jugador_no_encontrado`, 400 `consulta_invalida` |
 | `GET clasificacion/partidas/<código>/` | Cómo me fue en esa partida: el `id`, el puesto, el `cambio` de LP (el que se aplicó), la `proteccion`, el `movimiento`, el `rango_antes` y `rango_despues`, y los `participantes` (todos los que la jugaron). 404 `partida_no_encontrada` si todavía no se guardó |
+| `GET clasificacion/temporadas/` | Las temporadas que ya terminaron (`numero`, `empezo`, `termino`, `clasificados`), la más nueva primero, y la `actual` |
+| `GET clasificacion/temporadas/<n>/` | La **tabla final** de una temporada ya terminada, por páginas (`desde`, `cuantos`): cada cuenta con el `puesto` con que terminó (con huecos si se borró alguna), su `rango` final y su `insignia`, y `yo`. 404 `temporada_no_encontrada` o `temporada_en_curso` |
+| `POST clasificacion/temporadas/<n>/visto/` | Anota que ya vi el resumen de esa temporada (204; se puede repetir). 404 `temporada_no_encontrada` si no la jugué |
 | `GET clasificacion/detalle/<id>/` | Una partida guardada con todos sus `participantes` (`usuario`, `puesto`, `puntos`, `primeros`, `estado`, `cambio`, `proteccion`, `movimiento`, `rango_antes`, `rango_despues`). Cualquiera con sesión puede verla, como ya pasa con el historial de cada jugador. Una cuenta borrada sale con `usuario` nulo; nunca salen el rating oculto ni los tableros. 404 `partida_no_encontrada` |
+
+**Lo que se lleva cada quien al cerrar una temporada** (2026-11-30):
+
+- **La insignia** es la mejor liga que alcanzó en esa temporada (o `retador`); quien no llegó a
+  clasificarse no tiene. Salen en `insignias` (`yo` y el perfil: `[{temporada, liga}]`) y en
+  `temporadas_pasadas` (`insignia`, `puesto` y `de`: de cuántos clasificados).
+- **El marco del emblema** es la liga de su insignia de **la última temporada que cerró**, hasta
+  que cierre la siguiente. Sale como `marco` (`null` si no tiene) en cada fila de la tabla (también
+  en las de quien todavía se clasifica), en `yo`, en el perfil y en cada amigo.
+- **El resumen de fin de temporada**: `yo` trae `resumen_pendiente` (la temporada, el rango final,
+  el `puesto` de `de`, la insignia, las partidas y victorias) si jugó la última temporada que cerró
+  y todavía no lo vio. La app lo muestra una vez y avisa con `POST temporadas/<n>/visto/`. **Esto
+  se guarda en el servidor** (no en el celular): sobrevive a reinstalar o a cambiar de aparato.
+  Las temporadas que ya habían cerrado quedan como vistas (migración 0007).
 
 El `rango` es `{clasificado, jugadas_de_clasificacion, de_clasificacion, liga, division,
 lp, nombre}`: `liga` es `bronce`, `plata`, `oro`, `platino`, `diamante`, `maestro` o
@@ -397,7 +414,7 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1327 tests (más 1 que se salta a propósito):
+1342 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (97): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
@@ -408,7 +425,7 @@ opcional: la app de Android no lo necesita.
   topes y el límite por hora), el estado de cada amigo (en línea, desconectado, buscando, en la sala,
   jugando) y que solo lo ven sus amigos, y las invitaciones (solo a un amigo, solo desde el lobby de
   una sala con código, que vencen o se cierran con la sala).
-- `clasificacion\tests\` (135): una partida jugada por la API queda guardada una sola vez con
+- `clasificacion\tests\` (150): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
   si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
   jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón y el cambio que de verdad se aplicó,
@@ -419,7 +436,8 @@ opcional: la app de Android no lo necesita.
   borradas, y una simulación de 250 partidas con jugadores de habilidad fija que deja la
   tabla en el orden real); la API (la tabla, mi rango, el perfil, la partida por código); y
   las temporadas con fecha (se cierran solas con la fecha planeada, una sola vez, la partida que cruza el cierre, la
-  cola y los amigos con el reinicio ya hecho, el puesto final, los comandos y la migración 0006);
+  cola y los amigos con el reinicio ya hecho, el puesto final, los comandos y la migración 0006); las recompensas (la insignia, el marco, el resumen que se ve una sola vez, la lista de
+  temporadas, la tabla final y la migración 0007);
   las temporadas (la foto de cada cuenta, el reinicio suave, el historial que se conserva, el
   perfil con las pasadas, Retador que no juega hace dos semanas y el comando); y las partidas
   anuladas (cuándo se anula, que quien se va pierde y quien se queda no cambia, y
