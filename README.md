@@ -300,8 +300,8 @@ guarda la temporada en que se jugó; la migración crea la Temporada 1 con todo 
 
 | Ruta | Qué devuelve |
 |---|---|
-| `GET clasificacion/` | `temporada`, `jugadores`: los clasificados, del rango más alto al más bajo (`puesto`, `usuario`, `rango`, `partidas`, `victorias`, `porcentaje_de_victorias`; hasta 200), `en_clasificacion`: cuántos siguen en sus 5 partidas, y `clasificandose`: quiénes son y cuántas llevan |
-| `GET clasificacion/yo/` | La `temporada`, mi rango y mis estadísticas |
+| `GET clasificacion/` | La tabla **por páginas**: `desde` y `cuantos` (hasta 200; sin ellos, los 200 primeros como siempre), `liga` (`retador`, `maestro`, `diamante`… `bronce` o `en_clasificacion`), `buscar` (parte del nombre, sin distinguir mayúsculas; 60 por minuto) y `con_clasificandose=1` (los que siguen en clasificación van al final, con `puesto` nulo y su x de 5). Devuelve `temporada`, `total`, `desde`, `clasificados`, `en_clasificacion` (solo quienes ya jugaron en esta temporada), `ligas` (cuántos hay en cada liga, de toda la tabla), `jugadores` (`puesto` de toda la tabla, `usuario`, `rango`, `partidas`, `victorias`, `porcentaje_de_victorias`), `yo` (mi `puesto`, mi `fila` y mi `rango`, aunque no salga en la página) y `clasificandose` (la lista de siempre, quiénes son y cuántas llevan). 400 `consulta_invalida` o `liga_desconocida` |
+| `GET clasificacion/yo/` | La `temporada`, mi rango y mis estadísticas, mi `puesto` en la tabla (nulo si no terminé la clasificación) y cuántos `clasificados` hay |
 | `GET clasificacion/jugadores/<usuario>/` | El perfil de un jugador: `rango`, `mejor_liga`, estadísticas y `partidas_recientes` (las últimas 20, con el puesto, los puntos, el cambio de LP y el rango antes y después) y `temporadas_pasadas`. 404 `jugador_no_encontrado` |
 | `GET clasificacion/partidas/<código>/` | Cómo me fue en esa partida: el puesto, el `cambio` de LP (el que se aplicó), la `proteccion`, el `movimiento` y el `rango_antes` y `rango_despues`. 404 `partida_no_encontrada` si todavía no se guardó |
 
@@ -379,7 +379,7 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1285 tests (más 1 que se salta a propósito):
+1301 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (97): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
@@ -390,11 +390,12 @@ opcional: la app de Android no lo necesita.
   topes y el límite por hora), el estado de cada amigo (en línea, desconectado, buscando, en la sala,
   jugando) y que solo lo ven sus amigos, y las invitaciones (solo a un amigo, solo desde el lobby de
   una sala con código, que vencen o se cierran con la sala).
-- `clasificacion\tests\` (93): una partida jugada por la API queda guardada una sola vez con
+- `clasificacion\tests\` (109): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
   si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
   jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón y el cambio que de verdad se aplicó,
-  Maestro y Retador); la migración 0005, que corrige el historial;
+  Maestro y Retador); la migración 0005, que corrige el historial; la tabla por páginas (los puestos de toda la tabla, los Retador primero, mi
+  puesto, cuántos hay por liga, el filtro por liga, la búsqueda y su límite, y los 400);
   el rating (clasificación, ganar y perder LP, quien se fue cuenta como último, cuentas
   borradas, y una simulación de 250 partidas con jugadores de habilidad fija que deja la
   tabla en el orden real); la API (la tabla, mi rango, el perfil, la partida por código); y

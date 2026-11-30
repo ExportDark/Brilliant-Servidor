@@ -5,9 +5,10 @@ Los errores salen como en las salas: `{"codigo": "...", "detail": "..."}`.
 
 from django.contrib.auth import get_user_model
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from . import ligas
+from . import ligas, tabla
 from .models import Clasificacion, Participacion
 from .presentacion import (
     estadisticas_json,
@@ -21,56 +22,128 @@ from .presentacion import (
 )
 
 MAXIMO_EN_LA_TABLA = 200
+# Lo más largo que puede ser el texto de una búsqueda por nombre.
+MAXIMO_DE_BUSQUEDA = 30
 
 
 def _no_encontrado(codigo: str, mensaje: str) -> Response:
     return Response({'codigo': codigo, 'detail': mensaje}, status=404)
 
 
+class _ConsultaInvalida(Exception):
+    pass
+
+
+def _entero(parametros, nombre: str, defecto: int, minimo: int, maximo: int | None = None) -> int:
+    crudo = parametros.get(nombre)
+    if crudo is None or crudo == '':
+        return defecto
+    try:
+        valor = int(crudo)
+    except ValueError:
+        raise _ConsultaInvalida(f'«{nombre}» tiene que ser un número entero.') from None
+    if valor < minimo or (maximo is not None and valor > maximo):
+        raise _ConsultaInvalida(f'«{nombre}» está fuera de rango.')
+    return valor
+
+
 class Tabla(APIView):
+    """La tabla de los clasificados, por páginas. Sin parámetros: los 200 primeros, como
+    siempre. Con `desde` y `cuantos` pide una página; `liga` filtra por liga (o
+    `en_clasificacion`); `buscar` busca por nombre; y con `con_clasificandose=1` los que siguen
+    en clasificación van al final de la misma lista, con `puesto` nulo."""
+
+    def get_throttles(self):
+        if self.request.query_params.get('buscar'):
+            self.throttle_scope = 'busqueda'
+            return [ScopedRateThrottle()]
+        return []
+
     def get(self, request):
-        """Los clasificados, del más alto al más bajo: Retador y Maestro por LP, y las demás
-        ligas por división y LP. Aparte, cuántos siguen en sus partidas de clasificación."""
+        parametros = request.query_params
+        try:
+            desde = _entero(parametros, 'desde', 0, 0)
+            cuantos = _entero(parametros, 'cuantos', MAXIMO_EN_LA_TABLA, 1, MAXIMO_EN_LA_TABLA)
+        except _ConsultaInvalida as error:
+            return Response({'codigo': 'consulta_invalida', 'detail': str(error)}, status=400)
+        liga = parametros.get('liga') or None
+        if liga is not None and liga not in (*tabla.LIGAS_DE_LA_TABLA, 'en_clasificacion'):
+            return Response({'codigo': 'liga_desconocida', 'detail': 'Esa liga no existe.'}, status=400)
+        texto = (parametros.get('buscar') or '').strip()[:MAXIMO_DE_BUSQUEDA]
+        con_clasificandose = parametros.get('con_clasificandose') == '1'
+
         retadores = retadores_de_hoy()
-        clasificados = (
-            Clasificacion.objects.filter(jugadas_de_clasificacion__gte=ligas.PARTIDAS_DE_CLASIFICACION)
-            .select_related('usuario')
-            .order_by('-indice_de_liga', '-lp', '-mu', 'usuario__username')[:MAXIMO_EN_LA_TABLA]
-        )
-        filas = []
-        for cuenta in clasificados:
-            filas.append(fila_de_tabla(0, cuenta, retadores))
-        # Los Retador van primero (son el tope de Maestro, que ya viene ordenado por LP).
-        filas.sort(key=lambda f: f['rango']['liga'] != 'retador')
-        for puesto, fila in enumerate(filas, start=1):
-            fila['puesto'] = puesto
-        en_clasificacion = Clasificacion.objects.filter(
-            jugadas_de_clasificacion__lt=ligas.PARTIDAS_DE_CLASIFICACION,
-        ).count()
-        clasificandose = (
-            Clasificacion.objects.filter(jugadas_de_clasificacion__lt=ligas.PARTIDAS_DE_CLASIFICACION)
-            .select_related('usuario')
-            .order_by('-jugadas_de_clasificacion', 'usuario__username')[:MAXIMO_EN_LA_TABLA]
-        )
+        total_clasificados = tabla.clasificados().count()
+        total_en_clasificacion = tabla.clasificandose().count()
+        filas: list[dict] = []
+        placement: list = []
+        total = total_clasificados
+        if texto:
+            encontrados, placement = tabla.buscar(texto, cuantos, retadores)
+            filas = [fila_de_tabla(puesto, cuenta, retadores) for puesto, cuenta in encontrados]
+            total = len(filas)
+        elif liga == 'en_clasificacion':
+            placement = tabla.en_clasificacion(desde, cuantos)
+            total = total_en_clasificacion
+        elif con_clasificandose and liga is None:
+            total = total_clasificados + total_en_clasificacion
+            filas = [fila_de_tabla(p, c, retadores) for p, c in tabla.pagina(desde, cuantos, retadores)]
+            faltan = cuantos - len(filas)
+            if faltan > 0:
+                salto = max(0, desde - total_clasificados)
+                placement = tabla.en_clasificacion(salto, faltan)
+        else:
+            if liga is not None:
+                total = tabla.conteo_por_liga(retadores)[liga]
+            filas = [fila_de_tabla(p, c, retadores) for p, c in tabla.pagina(desde, cuantos, retadores, liga)]
+
+        en_la_misma_lista = con_clasificandose and not texto and liga is None
+        if en_la_misma_lista or liga == 'en_clasificacion':
+            filas += [fila_de_tabla(None, c, retadores) for c in placement]
+            placement = []
+        aparte = []
+        if not con_clasificandose and liga is None or texto:
+            if not texto:
+                placement = tabla.en_clasificacion(0, MAXIMO_EN_LA_TABLA)
+            aparte = [
+                {'usuario': c.usuario.get_username(), 'jugadas_de_clasificacion': c.jugadas_de_clasificacion}
+                for c in placement
+            ]
         return Response({
             'temporada': temporada_json(),
+            'total': total,
+            'desde': desde,
+            'clasificados': total_clasificados,
+            'en_clasificacion': total_en_clasificacion,
+            'ligas': tabla.conteo_por_liga(retadores),
             'jugadores': filas,
-            'en_clasificacion': en_clasificacion,
-            'clasificandose': [
-                {'usuario': c.usuario.get_username(), 'jugadas_de_clasificacion': c.jugadas_de_clasificacion}
-                for c in clasificandose
-            ],
+            'yo': _mi_puesto(request.user, retadores),
+            'clasificandose': aparte,
         })
+
+
+def _mi_puesto(usuario, retadores: set[int]) -> dict:
+    """Dónde estoy en la tabla, aunque no salga en la página que se pidió."""
+    cuenta = Clasificacion.objects.filter(usuario=usuario).select_related('usuario').first()
+    puesto = tabla.puesto_de(cuenta, retadores) if cuenta else None
+    return {
+        'puesto': puesto,
+        'fila': fila_de_tabla(puesto, cuenta, retadores) if puesto is not None else None,
+        'rango': rango_json(cuenta, retadores),
+    }
 
 
 class Yo(APIView):
     def get(self, request):
-        cuenta = Clasificacion.objects.filter(usuario=request.user).first()
+        retadores = retadores_de_hoy()
+        cuenta = Clasificacion.objects.filter(usuario=request.user).select_related('usuario').first()
         return Response(
             {
                 'usuario': request.user.get_username(),
                 'temporada': temporada_json(),
-                'rango': rango_json(cuenta),
+                'rango': rango_json(cuenta, retadores),
+                'puesto': tabla.puesto_de(cuenta, retadores) if cuenta else None,
+                'clasificados': tabla.clasificados().count(),
                 **estadisticas_json(cuenta),
             },
         )

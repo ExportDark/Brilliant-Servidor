@@ -109,6 +109,8 @@ REST_FRAMEWORK = {
         'registro': '10/hour',
         # Solicitudes de amistad: sin esto se podrían adivinar nombres de usuario a lo bruto.
         'amigos': '30/hour',
+        # Buscar jugadores por nombre en la tabla.
+        'busqueda': '60/min',
     },
 }
 
