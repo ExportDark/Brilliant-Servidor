@@ -4,6 +4,8 @@ from datetime import timedelta
 
 import pytest
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from clasificacion import ligas, tabla
@@ -212,6 +214,24 @@ def test_buscar_no_distingue_mayusculas_da_el_puesto_real_e_incluye_a_los_de_cla
     assert [(f['usuario'], f['puesto']) for f in datos['jugadores']] == [('Ana', 2), ('banana', 3)]
     assert [c['usuario'] for c in datos['clasificandose']] == ['analia']
     assert datos['clasificandose'][0]['jugadas_de_clasificacion'] == 1
+
+
+def test_buscar_lee_los_retador_una_sola_vez_y_cuesta_una_consulta_por_resultado():
+    for i in range(25):
+        clasificada(f'zz{i:02d}', i % 15, i)
+    for i in range(5):
+        clasificada(f'yy{i:02d}', i % 15, i)
+    cliente = cliente_de('beto')
+
+    def consultas(texto):
+        with CaptureQueriesContext(connection) as capturadas:
+            assert len(cliente.get('/clasificacion/', {'buscar': texto}).data['jugadores']) > 0
+        return len(capturadas)
+
+    pocas, muchas = consultas('yy'), consultas('zz')
+
+    # 20 resultados más: a lo sumo una consulta más por cada uno (su puesto), no dos.
+    assert muchas - pocas <= 20
 
 
 def test_una_consulta_mala_da_400():

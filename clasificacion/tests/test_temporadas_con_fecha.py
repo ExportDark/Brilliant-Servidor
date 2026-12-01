@@ -1,6 +1,6 @@
 """Las temporadas con fecha de fin: se cierran solas en la primera petición después de la fecha."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -14,7 +14,15 @@ from amigos.models import Amistad
 from amigos.servicio import lista_de
 from clasificacion import ligas
 from clasificacion.models import Clasificacion, Temporada, TemporadaJugada
-from clasificacion.temporadas import _cerrar, fijar_fin, leer_fecha, nueva_temporada, temporada_actual
+from clasificacion.temporadas import (
+    _cerrar,
+    cuando_termina,
+    dias_que_faltan,
+    fijar_fin,
+    leer_fecha,
+    nueva_temporada,
+    temporada_actual,
+)
 
 from .ayudantes import clasificada, cuenta, partida
 from .conftest import cliente_de
@@ -167,6 +175,31 @@ def test_el_comando_fin_de_temporada_dice_el_estado_pone_cambia_y_quita(capsys):
 
     call_command('fin_de_temporada', '--sin-fecha')
     assert 'sin fecha' in capsys.readouterr().out and temporada_actual().termina_el is None
+
+
+def test_los_dias_que_faltan_son_de_calendario_en_la_hora_de_la_maquina():
+    temporada = Temporada(numero=9, empezo=timezone.now(), termina_el=leer_fecha('2027-01-31'))
+
+    def a_las(texto):
+        return datetime.fromisoformat(texto).astimezone()
+
+    # El último día, a cualquier hora, termina hoy (antes decía "mañana" hasta la última hora).
+    assert dias_que_faltan(temporada, a_las('2027-01-31T00:01')) == 0
+    assert dias_que_faltan(temporada, a_las('2027-01-31T10:00')) == 0
+    assert dias_que_faltan(temporada, a_las('2027-01-30T10:00')) == 1
+    assert dias_que_faltan(temporada, a_las('2027-01-30T23:59')) == 1
+    assert dias_que_faltan(temporada, a_las('2027-01-01T12:00')) == 30
+    assert dias_que_faltan(temporada, a_las('2027-02-05T12:00')) == 0, 'si ya pasó, 0'
+    assert dias_que_faltan(Temporada(numero=9, empezo=timezone.now())) is None
+    assert [cuando_termina(d) for d in (0, 1, 2)] == ['termina hoy', 'termina mañana', 'termina en 2 días']
+
+
+def test_el_comando_dice_termina_manana_sin_errores_de_plural(capsys):
+    manana = (timezone.now() + timedelta(days=1)).astimezone().strftime('%Y-%m-%d')
+    call_command('fin_de_temporada', manana)
+
+    salida = capsys.readouterr().out
+    assert '(termina mañana)' in salida and 'días' not in salida
 
 
 def test_el_comando_fin_de_temporada_no_acepta_una_fecha_pasada_ni_mala_ni_las_dos_cosas():

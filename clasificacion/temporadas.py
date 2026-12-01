@@ -11,7 +11,7 @@ hasta que alguien corra `nueva_temporada`.
 """
 
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from django.db import transaction
 from django.utils import timezone
@@ -127,8 +127,19 @@ def _cerrar(actual: Temporada, cuando: datetime, termina_la_nueva: datetime | No
         return Temporada.objects.create(numero=actual.numero + 1, empezo=cuando, termina_el=termina_la_nueva)
 
 
-def dias_que_faltan(temporada: Temporada) -> int | None:
-    """Cuántos días faltan para que termine [temporada] (0 si es hoy), o `None` si no tiene fecha."""
+def dias_que_faltan(temporada: Temporada, ahora: datetime | None = None) -> int | None:
+    """Cuántos días de calendario faltan para que termine [temporada], en la hora de esta máquina
+    (como `leer_fecha`): 0 si termina hoy (o ya pasó), 1 si mañana. `None` si no tiene fecha."""
     if temporada.termina_el is None:
         return None
-    return max(0, (temporada.termina_el - timezone.now() + timedelta(days=1) - timedelta(seconds=1)).days)
+    ahora = ahora or timezone.now()
+    return max(0, (temporada.termina_el.astimezone().date() - ahora.astimezone().date()).days)
+
+
+def cuando_termina(dias: int) -> str:
+    """"termina hoy", "termina mañana" o "termina en N días"."""
+    if dias <= 0:
+        return 'termina hoy'
+    if dias == 1:
+        return 'termina mañana'
+    return f'termina en {dias} días'

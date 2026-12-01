@@ -11,7 +11,7 @@ Cuando llega la fecha, la primera petición al servidor cierra la temporada y ab
 
 from django.core.management.base import BaseCommand, CommandError
 
-from clasificacion.temporadas import dias_que_faltan, fijar_fin, leer_fecha, temporada_actual
+from clasificacion.temporadas import cuando_termina, dias_que_faltan, fijar_fin, leer_fecha, temporada_actual
 
 
 class Command(BaseCommand):
@@ -37,4 +37,4 @@ class Command(BaseCommand):
             return
         dias = dias_que_faltan(actual)
         cuando = actual.termina_el.astimezone()
-        self.stdout.write(f'Temporada {actual.numero}: termina el {cuando:%d/%m/%Y %H:%M} (en {dias} días).')
+        self.stdout.write(f'Temporada {actual.numero}: termina el {cuando:%d/%m/%Y %H:%M} ({cuando_termina(dias)}).')

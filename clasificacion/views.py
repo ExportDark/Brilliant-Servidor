@@ -85,47 +85,41 @@ class Tabla(APIView):
         con_clasificandose = parametros.get('con_clasificandose') == '1'
 
         retadores = retadores_de_hoy()
-        marcos = marcos_de()
         total_clasificados = tabla.clasificados().count()
         total_en_clasificacion = tabla.clasificandose().count()
-        filas: list[dict] = []
+        # Primero quiénes van (con su puesto); los marcos se leen después, solo de esas cuentas.
+        pares: list = []
         placement: list = []
         total = total_clasificados
         if texto:
-            encontrados, placement = tabla.buscar(texto, cuantos, retadores)
-            filas = [fila_de_tabla(puesto, cuenta, retadores, marcos) for puesto, cuenta in encontrados]
-            total = len(filas)
+            pares, placement = tabla.buscar(texto, cuantos, retadores)
+            total = len(pares)
         elif liga == 'en_clasificacion':
             placement = tabla.en_clasificacion(desde, cuantos)
             total = total_en_clasificacion
         elif con_clasificandose and liga is None:
             total = total_clasificados + total_en_clasificacion
-            filas = [fila_de_tabla(p, c, retadores, marcos) for p, c in tabla.pagina(desde, cuantos, retadores)]
-            faltan = cuantos - len(filas)
+            pares = tabla.pagina(desde, cuantos, retadores)
+            faltan = cuantos - len(pares)
             if faltan > 0:
                 salto = max(0, desde - total_clasificados)
                 placement = tabla.en_clasificacion(salto, faltan)
         else:
             if liga is not None:
                 total = tabla.conteo_por_liga(retadores)[liga]
-            filas = [fila_de_tabla(p, c, retadores, marcos) for p, c in tabla.pagina(desde, cuantos, retadores, liga)]
+            pares = tabla.pagina(desde, cuantos, retadores, liga)
 
         en_la_misma_lista = con_clasificandose and not texto and liga is None
         if en_la_misma_lista or liga == 'en_clasificacion':
-            filas += [fila_de_tabla(None, c, retadores, marcos) for c in placement]
+            pares = [*pares, *((None, c) for c in placement)]
             placement = []
-        aparte = []
         if not con_clasificandose and liga is None or texto:
             if not texto:
                 placement = tabla.en_clasificacion(0, MAXIMO_EN_LA_TABLA)
-            aparte = [
-                {
-                    'usuario': c.usuario.get_username(),
-                    'jugadas_de_clasificacion': c.jugadas_de_clasificacion,
-                    'marco': marcos.get(c.usuario_id),
-                }
-                for c in placement
-            ]
+        else:
+            placement = []
+
+        marcos = marcos_de({c.usuario_id for _, c in pares} | {c.usuario_id for c in placement} | {request.user.pk})
         return Response({
             'temporada': temporada_json(),
             'total': total,
@@ -133,9 +127,16 @@ class Tabla(APIView):
             'clasificados': total_clasificados,
             'en_clasificacion': total_en_clasificacion,
             'ligas': tabla.conteo_por_liga(retadores),
-            'jugadores': filas,
+            'jugadores': [fila_de_tabla(puesto, cuenta, retadores, marcos) for puesto, cuenta in pares],
             'yo': _mi_puesto(request.user, retadores, marcos),
-            'clasificandose': aparte,
+            'clasificandose': [
+                {
+                    'usuario': c.usuario.get_username(),
+                    'jugadas_de_clasificacion': c.jugadas_de_clasificacion,
+                    'marco': marcos.get(c.usuario_id),
+                }
+                for c in placement
+            ],
         })
 
 
@@ -242,7 +243,8 @@ class Detalle(APIView):
 class Temporadas(APIView):
     def get(self, request):
         """Las temporadas que ya terminaron, la más nueva primero, y cuál es la actual."""
-        cerradas = list(Temporada.objects.filter(termino__isnull=False).order_by('-numero'))
+        temporada_actual()  # si venció la actual, se cierra antes: así sale en la lista
+        cerradas =list(Temporada.objects.filter(termino__isnull=False).order_by('-numero'))
         de = clasificados_por_temporada([t.id for t in cerradas])
         return Response({
             'actual': temporada_json(),
@@ -262,7 +264,8 @@ class TablaDeUnaTemporada(APIView):
     def get(self, request, numero):
         """La tabla final de una temporada que ya terminó, por páginas: cada cuenta con el
         puesto con que terminó (puede haber huecos si alguna cuenta se borró)."""
-        temporada = Temporada.objects.filter(numero=numero).first()
+        temporada_actual()  # si es la que acaba de vencer, se cierra antes de leerla
+        temporada =Temporada.objects.filter(numero=numero).first()
         if temporada is None:
             return _no_encontrado('temporada_no_encontrada', 'No existe esa temporada.')
         if temporada.termino is None:

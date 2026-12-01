@@ -414,7 +414,7 @@ opcional: la app de Android no lo necesita.
 .venv\Scripts\python.exe -m pytest
 ```
 
-1342 tests (más 1 que se salta a propósito):
+1345 tests (más 1 que se salta a propósito):
 
 - `cuentas\tests\` (97): crear la cuenta, iniciar sesión, quién soy, cerrar sesión, borrar
   la cuenta, la privacidad entre cuentas, las contraseñas y los tokens, las IPs de la PC y
@@ -425,19 +425,19 @@ opcional: la app de Android no lo necesita.
   topes y el límite por hora), el estado de cada amigo (en línea, desconectado, buscando, en la sala,
   jugando) y que solo lo ven sus amigos, y las invitaciones (solo a un amigo, solo desde el lobby de
   una sala con código, que vencen o se cierran con la sala).
-- `clasificacion\tests\` (150): una partida jugada por la API queda guardada una sola vez con
+- `clasificacion\tests\` (154): una partida jugada por la API queda guardada una sola vez con
   el puesto de cada uno, la sala cerrada en el lobby no, una cuenta borrada no rompe nada, y
   si guardar falla el pedido responde igual; las ligas y los LP (por puesto con 2 a 6
   jugadores y con empates, el ajuste por MMR, subir, bajar, el colchón y el cambio que de verdad se aplicó,
   Maestro y Retador); la migración 0005, que corrige el historial; la tabla por páginas (los puestos de toda la tabla, los Retador primero, mi
-  puesto, cuántos hay por liga, el filtro por liga, la búsqueda y su límite, y los 400); el detalle de una partida (todos los que la jugaron, la cuenta borrada, lo que nunca se manda) y el
+  puesto, cuántos hay por liga, el filtro por liga, la búsqueda, su límite y lo que cuesta, y los 400); el detalle de una partida (todos los que la jugaron, la cuenta borrada, lo que nunca se manda) y el
   historial por páginas;
   el rating (clasificación, ganar y perder LP, quien se fue cuenta como último, cuentas
   borradas, y una simulación de 250 partidas con jugadores de habilidad fija que deja la
   tabla en el orden real); la API (la tabla, mi rango, el perfil, la partida por código); y
   las temporadas con fecha (se cierran solas con la fecha planeada, una sola vez, la partida que cruza el cierre, la
-  cola y los amigos con el reinicio ya hecho, el puesto final, los comandos y la migración 0006); las recompensas (la insignia, el marco, el resumen que se ve una sola vez, la lista de
-  temporadas, la tabla final y la migración 0007);
+  cola y los amigos con el reinicio ya hecho, el puesto final, los días que faltan por calendario, los comandos y la migración 0006); las recompensas (la insignia, el marco, el resumen que se ve una sola vez, la lista de
+  temporadas, la tabla final, la temporada vencida que nadie cerró y la migración 0007);
   las temporadas (la foto de cada cuenta, el reinicio suave, el historial que se conserva, el
   perfil con las pasadas, Retador que no juega hace dos semanas y el comando); y las partidas
   anuladas (cuándo se anula, que quien se va pierde y quien se queda no cambia, y

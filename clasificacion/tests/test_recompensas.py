@@ -1,6 +1,8 @@
 """Lo que se lleva cada quien al cerrar una temporada: la insignia, el marco del emblema, el
 resumen (que se ve una sola vez) y las tablas finales."""
 
+from datetime import timedelta
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import connection
@@ -12,7 +14,7 @@ from amigos.models import Amistad
 from amigos.servicio import lista_de
 from clasificacion import ligas
 from clasificacion.models import Temporada, TemporadaJugada
-from clasificacion.temporadas import nueva_temporada
+from clasificacion.temporadas import nueva_temporada, temporada_actual
 
 from .ayudantes import clasificada, cuenta, partida
 from .conftest import cliente_de
@@ -188,6 +190,21 @@ def test_la_tabla_final_de_una_temporada_en_curso_o_inexistente_da_404_y_una_con
     assert (nada.status_code, nada.data['codigo']) == (404, 'temporada_no_encontrada')
     mala = cliente.get('/clasificacion/temporadas/1/', {'cuantos': 0})
     assert (mala.status_code, mala.data['codigo']) == (400, 'consulta_invalida')
+
+
+def test_una_temporada_vencida_que_nadie_cerro_sale_en_la_lista_y_su_tabla_final_se_puede_ver():
+    clasificada('ana', 12, 40, partidas=3)
+    vencida = temporada_actual()
+    Temporada.objects.filter(pk=vencida.pk).update(termina_el=timezone.now() - timedelta(hours=1))
+
+    # La primera petición después de la fecha es la de las temporadas: igual sale la que venció.
+    lista = cliente_de('ana').get('/clasificacion/temporadas/').data
+    assert lista['actual']['numero'] == 2 and [t['numero'] for t in lista['temporadas']] == [1]
+
+    Temporada.objects.filter(numero=2).update(termina_el=timezone.now() - timedelta(minutes=1))
+    # Y si la primera es la de su tabla final, se cierra antes de leerla (no da "en curso").
+    tabla = cliente_de('ana').get('/clasificacion/temporadas/2/')
+    assert tabla.status_code == 200 and tabla.data['temporada']['numero'] == 2
 
 
 def test_una_cuenta_borrada_deja_un_hueco_en_la_tabla_final_sin_romperla():

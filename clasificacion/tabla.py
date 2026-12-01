@@ -71,11 +71,13 @@ def pagina(desde: int, cuantos: int, retadores: set[int], liga: str | None = Non
     return [(base + i + 1, c) for i, c in enumerate(de_la_liga[desde:desde + cuantos])]
 
 
-def puesto_de(cuenta: Clasificacion, retadores: set[int]) -> int | None:
-    """El puesto de [cuenta] en toda la tabla, o `None` si todavía no terminó su clasificación."""
+def puesto_de(cuenta: Clasificacion, retadores: set[int], arriba: list[Clasificacion] | None = None) -> int | None:
+    """El puesto de [cuenta] en toda la tabla, o `None` si todavía no terminó su clasificación.
+    [arriba] son los Retador ya leídos en orden (para no leerlos otra vez al pedir varios puestos)."""
     if cuenta.jugadas_de_clasificacion < ligas.PARTIDAS_DE_CLASIFICACION:
         return None
-    arriba = _los_retadores(retadores)
+    if arriba is None:
+        arriba = _los_retadores(retadores)
     if cuenta.usuario_id in retadores:
         return 1 + [c.usuario_id for c in arriba].index(cuenta.usuario_id)
     delante = _sin_los_retadores(retadores).filter(
@@ -114,7 +116,8 @@ def buscar(texto: str, cuantos: int, retadores: set[int]):
     """Los jugadores cuyo nombre contiene [texto] (sin distinguir mayúsculas): primero los
     clasificados con su puesto real, y después los que siguen en clasificación."""
     de_la_tabla = _en_orden(clasificados().filter(usuario__username__icontains=texto))[:cuantos]
-    nuevos = [(puesto_de(c, retadores), c) for c in de_la_tabla]
+    arriba = _los_retadores(retadores)
+    nuevos = [(puesto_de(c, retadores, arriba), c) for c in de_la_tabla]
     # Los Retador van primero también aquí.
     nuevos.sort(key=lambda par: par[0])
     clasificandose_ = list(
